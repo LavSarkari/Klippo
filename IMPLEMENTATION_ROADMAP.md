@@ -1,6 +1,6 @@
 # Klippo — Implementation Roadmap
 
-> **Note:** Per project instructions, **no implementation begins until these architecture documents are reviewed and approved.**
+> **Status (2026-12-27):** Phases 0–4 core features are now implemented and verified locally (`uv run pytest -v`: **46 passed**; `uv run python scripts/smoke_test_mcp.py`: **`SMOKE_TEST_PASSED`**, **33 FastMCP tools**). Shipped: **14 timeline ops** with linked-track rippling & `.timeline.lock`, **10 original styles** (all `color_grade.preset` aligned) sharing **6 aspect-aware Tier 2 HTML/CSS/SVG templates**, **3 bundled SIL OFL 1.1 font families** (`Inter`, `Anton`, `Instrument Serif`), **7 CC0 synthesized SFX**, **3 plugin skills** (`klippo-edit`, `klippo-styles`, `klippo-sources`), `studio.html`, and `klippo_auto_edit`. Remaining external/optional items: `agy` CLI validation (absent on this VM), user-supplied MediaPipe `.tflite`/`.task` model (`depth_available()` honestly reports `ready: false` until provided), live OrionEdits video playback comparison outside the sandbox, and optional WhisperX/OTIO/TTS/community registry.
 
 Each phase produces a **working, testable vertical slice** with clear acceptance criteria.
 

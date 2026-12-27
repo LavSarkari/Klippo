@@ -2,7 +2,7 @@
 name: klippo-edit
 description: >-
   Use this skill when creating, inspecting, editing, rendering, or QA-checking
-  video projects with the Klippo local MCP server and FFmpeg vertical slice.
+  video projects with the Klippo local MCP server and FFmpeg/Playwright pipeline.
 ---
 
 # Klippo Video Editing Workflow
@@ -18,44 +18,54 @@ Call `klippo_system_doctor()` to confirm:
 - Required filters (`ass` or `subtitles`, `drawtext`, `loudnorm`) and available H.264 encoders.
 - Recommended rendering profile (`recommended_profile`).
 
-## 2. Create or Open Project
+Call `klippo_style_list()` to inspect:
+- All **10 original Klippo styles** (`klippo-clean-cuts`, `klippo-depth-card`, `klippo-prism-loop`, `klippo-impact-slab`, `klippo-gilded-talk`, `klippo-paper-board`, `klippo-zine-frame`, `klippo-stage-type`, `klippo-velvet-stage`, `klippo-editorial-cutout`).
+- Tier 2 HTML motion graphics readiness (`motion.ready` — requires Playwright + Chromium).
+- Subject depth segmentation readiness (`depth.ready` — honestly reports `false` unless local `.tflite`/`.task` model weights are present via `KLIPPO_SEGMENTER_MODEL` or `~/.klippo/models/selfie_segmenter.tflite`).
 
-- **New project:** Call `klippo_project_create(project_dir, name, aspect_ratio="9:16", fps=30)`.
-  - Supported aspect ratios: `"9:16"`, `"1:1"`, `"16:9"`.
-- **Existing project:** Call `klippo_timeline_get(project_dir)` to read the current `revision`, `assets`, and `tracks`.
+## 2. Quick One-Shot Recipe (Optional)
 
-## 3. Probe & Import Media
+For fast end-to-end editing from a single raw clip, call:
+`klippo_auto_edit(project_dir, source_path, style_id="klippo-clean-cuts", profile="draft", aspect_ratio="9:16", generate_captions=True, cut_silences=True, synth_sfx=True, render=True)`
 
-1. Optionally call `klippo_media_probe(path)` to inspect source duration (`duration_ms`), resolution, frame rate, and audio stream details before importing.
-2. Call `klippo_media_import(project_dir, source_path, mode="reference", role="primary")` to hash, probe, and register the asset in `timeline.json`.
-   - Record the returned `asset_id` and `duration_ms`.
+It creates/loads the project, imports the source, applies the style (`color_grade`, `caption_style`, `transitions`, `sfx_cues`), places the clip with a camera move, optionally cuts silences, transcribes + generates captions, synthesizes the 7 CC0 SFX pack (`whoosh`, `pop`, `hit`, `riser`, `tick`, `shutter`, `sub_boom`), gracefully skips unavailable ASR/depth with warnings, renders, and runs `klippo_qa_inspect`.
+
+## 3. Manual Project & Media Setup
+
+- **New project:** `klippo_project_create(project_dir, name, aspect_ratio="9:16", fps=30)` (supports `"9:16"`, `"1:1"`, `"16:9"`, and rational NTSC frame rates like `29.97` → `30000/1001`).
+- **Existing project:** `klippo_timeline_get(project_dir)` to read current `revision`, `assets`, and `tracks`.
+- **Probe & import:** `klippo_media_probe(path)` then `klippo_media_import(project_dir, source_path, mode="reference", role="primary"|"broll"|"music"|"sfx"|"image")`.
 
 ## 4. Apply Non-Destructive Timeline Edits
 
-Use `klippo_timeline_apply_ops(project_dir, summary, ops)` to batch related edits into a single atomic, undoable revision:
+Use `klippo_timeline_apply_ops(project_dir, summary, ops)` to batch edits into a single atomic, lock-protected, undoable revision:
 
-- **`add_clip`**: Place an imported asset range (`src_in_ms`, `src_out_ms`) onto the video track.
-- **`trim_clip`**: Adjust an existing clip's source in/out bounds without touching the original file.
-- **`cut_ranges`**: Ripple-delete unwanted millisecond ranges across linked tracks.
-- **`add_caption_block`**: Add timed caption text/words inside the safe zone.
-- **`set_color_grade`**: Apply deterministic color adjustments (e.g., contrast, saturation, brightness).
+- **`add_clip`**: Place a video asset range onto the main video track (preserves `transform`, `color_grade`, `camera_keyframes`, `fade_in_ms`, `fade_out_ms`, `audio_fade_ms`).
+- **`trim_clip`**: Adjust source in/out bounds or playback `speed` without touching the original file.
+- **`cut_ranges`**: Ripple-delete unwanted millisecond ranges across **video and linked tracks** (`captions`, `graphics`, `audio`) so timestamps stay synchronized.
+- **`add_caption_block`** / **`clear_captions`**: Add or clear timed caption blocks.
+- **`add_audio_clip`**: Place music or SFX cues onto role-specific audio tracks.
+- **`add_graphics_clip`**: Place a Tier 2 PNG-sequence or image overlay (`render_behind_subject: true` for behind-speaker layering when depth is ready, `false` for foreground).
+- **`add_broll_clip`**: Place a B-roll overlay clip on the foreground graphics track.
+- **`remove_clip`**: Remove a clip by `clip_id` (optionally rippling video track).
+- **`set_color_grade`**: Apply grade preset, brightness, contrast, saturation, grain, vignette, or `lut_path`.
+- **`set_camera_move`**: Add camera motion keyframes (`static`, `push_in`, `pull_out`, `punch_in`, `glide`, `whip`, `shake`, `drift`).
+- **`set_transition`**: Configure cut transitions (`hard`, `crossfade`, `whip`, `flash` + `crossfade_ms`).
+- **`set_style`** / **`set_canvas`**: Patch timeline style config or canvas dimensions/fps.
 
-To revert or reapply an edit batch:
-- `klippo_history_undo(project_dir, steps=1)`
-- `klippo_history_redo(project_dir, steps=1)`
+Undo/redo: `klippo_history_undo(project_dir, steps=1)` and `klippo_history_redo(project_dir, steps=1)`.
 
-Always re-read `klippo_timeline_get(project_dir)` if you need to verify the updated clip IDs or duration after applying ops.
+## 5. Supporting Tools
 
-## 5. Render Video
+- **Style apply:** `klippo_style_apply(project_dir, style_id, accent_color=None, seed=None)`
+- **Audio SFX & catalog:** `klippo_audio_synth_sfx(assets_dir)`, `klippo_audio_catalog(assets_dir, role=None, mood=None)`, `klippo_audio_measure_lufs(media_path)`
+- **Depth segmentation:** `klippo_depth_segment(project_dir, asset_id)` (gracefully returns `ok=false` with actionable warning if no `.tflite`/`.task` model is installed)
+- **Tier 2 graphics:** `klippo_graphics_render_template(template_id, out_dir, ...)`
+- **External assets:** `klippo_sources_list()`, `klippo_sources_search(...)`, `klippo_sources_download(...)`
+- **Interchange export:** `klippo_export_interchange(project_dir, format="srt"|"ass"|"edl")`
 
-Call `klippo_render_video(project_dir, output_path=None, profile="draft", target_lufs=-14.0)`:
-- Use `profile="draft"` for fast iteration and visual checks.
-- Use `profile="final"` for full-resolution delivery output.
-- Inspect the returned `warnings` list (for example, if `drawtext` fallback was used instead of `libass`) and verify `ok` is `true`.
+## 6. Render & Inspect Output (Required Before Done)
 
-## 6. Inspect Output (Required Before Done)
-
-Call `klippo_qa_inspect(project_dir, timestamps_ms=None)` to:
-- Extract up to 4 still frames from the rendered MP4.
-- Run automated zero-token checks (output exists, duration > 0, black-frame luminance check).
-- Review any returned frame paths or `ImageContent` and report any `warn`/`fail` checks to the user before finalizing.
+1. `klippo_render_video(project_dir, output_path=None, profile="draft"|"final", target_lufs=-14.0)`
+2. `klippo_qa_inspect(project_dir, timestamps_ms=None)` — checks file existence, duration, black-frame luminance, A/V drift, LUFS, and safe-zone margins, and exports preview stills + contact sheet.
+3. Review `warnings` and any `warn`/`fail` checks before reporting completion.

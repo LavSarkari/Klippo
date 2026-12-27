@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: transparent; }
+  #stage { position: relative; width: 100%; height: 100%; overflow: hidden; }
+  #card {
+    position: absolute; left: 50%; top: 52%;
+    border-radius: 28px;
+    overflow: hidden;
+    font-family: "Inter", "Liberation Sans", "DejaVu Sans", sans-serif;
+    color: #F8FAFC;
+    /* Layered translucent glass without relying on dead backdrop-filter */
+    background:
+      linear-gradient(155deg, rgba(255,255,255,0.16) 0%, rgba(20,24,34,0.88) 34%, rgba(10,12,18,0.95) 100%);
+    border: 1.5px solid rgba(255, 255, 255, 0.22);
+    box-shadow:
+      0 32px 72px rgba(0, 0, 0, 0.62),
+      0 4px 18px rgba(0, 0, 0, 0.35),
+      inset 0 1.5px 0 rgba(255, 255, 255, 0.42),
+      inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+  }
+  #noise {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    opacity: 0.065; pointer-events: none; mix-blend-mode: overlay;
+  }
+  #accent-orb {
+    position: absolute; right: -18%; top: -32%;
+    width: 58%; height: 95%; border-radius: 50%;
+    filter: blur(42px); opacity: 0.28; pointer-events: none;
+  }
+  #top-rule {
+    position: absolute; left: 0; right: 0; top: 0; height: 4px;
+  }
+  .inner {
+    position: relative; z-index: 2;
+  }
+  .header {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 14px; margin-bottom: 14px;
+  }
+  .kicker-row {
+    display: flex; align-items: center; gap: 10px;
+  }
+  .icon-badge {
+    width: 40px; height: 40px; border-radius: 12px;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,255,255,0.18);
+    flex-shrink: 0;
+  }
+  .kicker {
+    font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase;
+  }
+  .pill {
+    display: inline-block; padding: 7px 16px; border-radius: 999px;
+    font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .body-grid {
+    display: flex; align-items: flex-end; justify-content: space-between; gap: 22px;
+  }
+  .copy { flex: 1; min-width: 0; }
+  .title {
+    font-weight: 800; line-height: 1.08; letter-spacing: -0.025em;
+    color: #FFFFFF;
+  }
+  .sub {
+    margin-top: 8px;
+    color: rgba(241, 245, 249, 0.78);
+    line-height: 1.38; font-weight: 500;
+  }
+  .metric-box {
+    text-align: right; flex-shrink: 0;
+  }
+  .metric-val {
+    font-weight: 900; line-height: 0.96; letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums;
+  }
+  .metric-lbl {
+    margin-top: 4px; font-weight: 600; letter-spacing: 0.08em;
+    text-transform: uppercase; color: rgba(241, 245, 249, 0.62);
+  }
+  .progress-wrap {
+    margin-top: 20px; width: 100%; height: 8px;
+    border-radius: 999px; background: rgba(255, 255, 255, 0.12);
+    overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%; border-radius: 999px; width: 0%;
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="card">
+    <svg id="noise" xmlns="http://www.w3.org/2000/svg">
+      <filter id="grain"><feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" stitchTiles="stitch"/></filter>
+      <rect width="100%" height="100%" filter="url(#grain)"/>
+    </svg>
+    <div id="accent-orb"></div>
+    <div id="top-rule"></div>
+    <div class="inner" id="inner">
+      <div class="header">
+        <div class="kicker-row">
+          <div class="icon-badge" id="icon-badge"></div>
+          <div class="kicker" id="kicker">KEY INSIGHT</div>
+        </div>
+        <div class="pill" id="pill"></div>
+      </div>
+      <div class="body-grid">
+        <div class="copy">
+          <div class="title" id="title">Local-first editing</div>
+          <div class="sub" id="sub">Fast FFmpeg compositing with deterministic motion graphics.</div>
+        </div>
+        <div class="metric-box" id="metric-box">
+          <div class="metric-val" id="metric-val"></div>
+          <div class="metric-lbl" id="metric-lbl"></div>
+        </div>
+      </div>
+      <div class="progress-wrap" id="progress-wrap">
+        <div class="progress-fill" id="progress-fill"></div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+const ICONS = {
+  bolt: '<path d="M13 2L4 14h6l-1 8 9-12h-6l1-8z" fill="currentColor"/>',
+  trend: '<path d="M3 17l6-6 4 4 8-8M14 7h7v7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>',
+  check: '<path d="M5 12l5 5L20 7" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>',
+  clock: '<circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2.2" fill="none"/><path d="M12 7v5l3 2" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/>',
+  spark: '<path d="M12 2l2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2L12 2z" fill="currentColor"/>',
+};
+function getMotion() {
+  if (window.KlippoMotion) return window.KlippoMotion;
+  return {
+    springState: function(t, o) {
+      const p = Math.min(1, Math.max(0, t / 0.36));
+      const e = 1 - Math.pow(1 - p, 3);
+      return { value: e, velocity: 0 };
+    },
+    anticipateSnap: function(t, o) {
+      const d = (o && o.delay) || 0;
+      const p = Math.min(1, Math.max(0, (t - d) / 0.32));
+      return { value: 1 - Math.pow(1 - p, 3), velocity: 0, phase: p >= 1 ? 'done' : 'snap' };
+    },
+    maskedRise: function(t, o) {
+      const d = (o && o.delay) || 0;
+      const dist = (o && o.distancePx) || 24;
+      const p = Math.min(1, Math.max(0, (t - d) / 0.34));
+      const e = 1 - Math.pow(1 - p, 3);
+      return { clipPath: 'inset(0% -12% -12% -12%)', transform: 'translate3d(0px,' + ((1 - e) * dist).toFixed(2) + 'px,0px)', progress: e, velocity: 0 };
+    },
+    beatTimings: function() { return { kicker: 0, headline: 0.05, visual: 0.11, accent: 0.2, secondary: function(i) { return 0.24 + i * 0.045; } }; }
+  };
+}
+function resolveSafeZone(p, vw, vh) {
+  const isLandscape = vw > vh * 1.18;
+  const isSquare = Math.abs(vw - vh) <= Math.max(vw, vh) * 0.15;
+  const defaultBottom = isSquare ? 20 : (isLandscape ? 21 : 22);
+  const sz = p.__safe_zone || {};
+  return {
+    top_pct: sz.top_pct != null ? Number(sz.top_pct) : 6,
+    bottom_pct: sz.bottom_pct != null ? Number(sz.bottom_pct) : defaultBottom,
+    left_pct: sz.left_pct != null ? Number(sz.left_pct) : 6,
+    right_pct: sz.right_pct != null ? Number(sz.right_pct) : 6
+  };
+}
+function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+function luminance(hex) {
+  const clean = String(hex || '#F59E0B').replace('#', '');
+  const full = clean.length === 3 ? clean.split('').map(c => c + c).join('') : clean.padEnd(6, '0').slice(0, 6);
+  const n = parseInt(full, 16);
+  const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+}
+
+window.renderFrame = function(frameIndex, timeSec, props, seed) {
+  const KM = getMotion();
+  const p = props || {};
+  const timings = KM.beatTimings(p);
+  const card = document.getElementById('card');
+  const inner = document.getElementById('inner');
+  const accent = p.accent || '#F59E0B';
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const isLandscape = vw > vh * 1.15;
+  const minDim = Math.min(vw, vh);
+  const sz = resolveSafeZone(p, vw, vh);
+  const safeTopPx = vh * (sz.top_pct / 100);
+  const captionSafeTop = vh * (1 - sz.bottom_pct / 100);
+
+  const cardW = isLandscape ? Math.min(vw * 0.56, 980) : Math.min(vw * 0.86, 920);
+  const padY = Math.round(minDim * 0.032);
+  const padX = Math.round(minDim * 0.038);
+  card.style.width = cardW + 'px';
+  inner.style.padding = `${padY}px ${padX}px`;
+  card.style.borderRadius = Math.round(minDim * 0.026) + 'px';
+
+  document.getElementById('accent-orb').style.background = accent;
+  document.getElementById('top-rule').style.background = `linear-gradient(90deg, ${accent}, transparent 75%)`;
+
+  // Stage 1: kicker + icon badge
+  const kickerEl = document.getElementById('kicker');
+  kickerEl.textContent = p.kicker || 'KEY INSIGHT';
+  kickerEl.style.color = accent;
+  kickerEl.style.fontSize = Math.max(15, Math.round(minDim * 0.02)) + 'px';
+  const kRise = KM.maskedRise(timeSec, { delay: timings.kicker + 0.04, direction: 'up', distancePx: 14, preset: 'editorial', overshootPad: 12 });
+  kickerEl.style.clipPath = kRise.clipPath;
+  kickerEl.style.transform = kRise.transform;
+
+  const badgeIcon = document.getElementById('icon-badge');
+  const iconName = p.icon && ICONS[p.icon] ? p.icon : 'spark';
+  const badgeSz = Math.max(30, Math.round(minDim * 0.038));
+  badgeIcon.style.width = badgeSz + 'px';
+  badgeIcon.style.height = badgeSz + 'px';
+  badgeIcon.style.color = accent;
+  badgeIcon.style.borderColor = accent + '55';
+  badgeIcon.style.background = accent + '1C';
+  if (badgeIcon.dataset.sig !== `${iconName}|${badgeSz}`) {
+    badgeIcon.dataset.sig = `${iconName}|${badgeSz}`;
+    badgeIcon.innerHTML = `<svg viewBox="0 0 24 24" width="${Math.round(badgeSz * 0.56)}" height="${Math.round(badgeSz * 0.56)}">${ICONS[iconName]}</svg>`;
+  }
+  const iconSpring = Math.max(0, KM.springState(timeSec - timings.kicker, { preset: 'bouncy' }).value);
+  badgeIcon.style.transform = `scale(${(0.5 + 0.5 * iconSpring).toFixed(4)})`;
+
+  // Stage 2: headline & subtitle
+  const titleEl = document.getElementById('title');
+  titleEl.textContent = p.title || 'Local-first editing';
+  titleEl.style.fontSize = Math.max(26, Math.round(minDim * 0.044)) + 'px';
+  const tRise = KM.maskedRise(timeSec, { delay: timings.headline + 0.04, direction: 'up', distancePx: 20, preset: 'editorial', overshootPad: 14 });
+  titleEl.style.clipPath = tRise.clipPath;
+  titleEl.style.transform = tRise.transform;
+
+  const subEl = document.getElementById('sub');
+  subEl.textContent = p.subtitle || '';
+  subEl.style.display = subEl.textContent ? 'block' : 'none';
+  subEl.style.fontSize = Math.max(17, Math.round(minDim * 0.024)) + 'px';
+  const sRise = KM.maskedRise(timeSec, { delay: timings.headline + 0.09, direction: 'up', distancePx: 14, preset: 'editorial', overshootPad: 10 });
+  subEl.style.clipPath = sRise.clipPath;
+  subEl.style.transform = sRise.transform;
+
+  // Stage 3: rolling spring metric counter
+  const dur = Number(p.duration_s || 2.5);
+  const countP = clamp(KM.springState(timeSec - timings.visual, { preset: 'editorial' }).value, 0, 1.04);
+
+  const metricBox = document.getElementById('metric-box');
+  if (p.metric != null && p.metric !== '') {
+    metricBox.style.display = 'block';
+    const rawNum = Number(p.metric);
+    const valEl = document.getElementById('metric-val');
+    if (Number.isFinite(rawNum)) {
+      const decimals = Number.isInteger(rawNum) ? 0 : 1;
+      const cur = (rawNum * countP).toFixed(decimals);
+      valEl.textContent = `${p.metric_prefix || ''}${cur}${p.metric_suffix || ''}`;
+    } else {
+      valEl.textContent = `${p.metric_prefix || ''}${p.metric}${p.metric_suffix || ''}`;
+    }
+    valEl.style.color = accent;
+    valEl.style.fontSize = Math.max(32, Math.round(minDim * 0.062)) + 'px';
+    valEl.style.textShadow = `0 0 28px ${accent}55`;
+    const lblEl = document.getElementById('metric-lbl');
+    lblEl.textContent = p.metric_label || '';
+    lblEl.style.fontSize = Math.max(12, Math.round(minDim * 0.015)) + 'px';
+    const mSnap = KM.springState(timeSec - timings.visual, { preset: 'snappy' }).value;
+    metricBox.style.transform = `translate3d(0px, ${((1 - mSnap) * 16).toFixed(1)}px, 0px)`;
+    metricBox.style.opacity = String(clamp(mSnap * 1.6, 0, 1));
+  } else {
+    metricBox.style.display = 'none';
+  }
+
+  // Stage 4: progress bar spring fill
+  const progWrap = document.getElementById('progress-wrap');
+  const progFill = document.getElementById('progress-fill');
+  if (p.progress != null) {
+    const barP = clamp(KM.springState(timeSec - (timings.visual + 0.07), { preset: 'editorial' }).value, 0, 1.03);
+    const pct = clamp(Number(p.progress) || 0, 0, 100) * barP;
+    progWrap.style.display = 'block';
+    progFill.style.width = clamp(pct, 0, 100).toFixed(1) + '%';
+    progFill.style.background = `linear-gradient(90deg, ${accent}B8, ${accent})`;
+    progFill.style.boxShadow = `0 0 14px ${accent}88`;
+  } else {
+    progWrap.style.display = 'none';
+  }
+
+  // Stage 5: pill badge anticipatory snap pop
+  const pill = document.getElementById('pill');
+  const badgeTxt = p.badge || '';
+  if (badgeTxt) {
+    pill.textContent = badgeTxt;
+    pill.style.display = 'inline-block';
+    pill.style.background = accent;
+    pill.style.color = luminance(accent) > 0.58 ? '#0B0D12' : '#FFFFFF';
+    pill.style.fontSize = Math.max(13, Math.round(minDim * 0.017)) + 'px';
+    pill.style.boxShadow = `0 0 20px ${accent}55`;
+    const pSnap = KM.anticipateSnap(timeSec, { delay: timings.accent + 0.06, dipDuration: 0.055, dipAmount: 0.08, preset: 'bouncy' });
+    pill.style.opacity = String(pSnap.phase === 'idle' ? 0 : clamp(pSnap.value * 1.4, 0, 1));
+    pill.style.transform = `scale(${Math.max(0.2, pSnap.value).toFixed(4)})`;
+  } else {
+    pill.style.display = 'none';
+  }
+
+  // Card shell spring entrance + safe-zone vertical clamping
+  const topPct = p.y_pct != null ? Number(p.y_pct) : (isLandscape ? 50 : 52);
+  const enterSpring = KM.springState(timeSec, { preset: 'snappy' }).value;
+  const exitT = clamp((dur - timeSec) / 0.24, 0, 1);
+  const floatY = Math.sin(timeSec * 1.9 + (seed % 5)) * 3.5;
+
+  card.style.top = topPct + '%';
+  card.style.opacity = String(clamp(enterSpring * 1.8, 0, 1) * clamp(exitT * 1.5, 0, 1));
+  card.style.transform = `translate(-50%, -50%) translate3d(0px, ${(((1 - enterSpring) * 34) + floatY).toFixed(2)}px, 0px) scale(${(0.93 + 0.07 * enterSpring).toFixed(4)})`;
+
+  const cRect = card.getBoundingClientRect();
+  let adjustY = 0;
+  if (cRect.bottom > captionSafeTop - 12) {
+    adjustY = (captionSafeTop - 12) - cRect.bottom;
+  } else if (cRect.top < safeTopPx + 8) {
+    adjustY = (safeTopPx + 8) - cRect.top;
+  }
+  if (adjustY !== 0) {
+    const newTopPx = (topPct / 100) * vh + adjustY;
+    card.style.top = newTopPx.toFixed(1) + 'px';
+  }
+};
+</script>
+</body>
+</html>

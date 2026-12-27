@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #1F2A44; }
+  #poster {
+    position: relative; width: 100%; height: 100%; overflow: hidden;
+    background: #1F2A44;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-family: "Anton", "Liberation Sans", "DejaVu Sans", sans-serif;
+  }
+  #sunburst {
+    position: absolute; left: 50%; top: 50%;
+    width: 180vmax; height: 180vmax;
+    transform: translate(-50%, -50%);
+    pointer-events: none; z-index: 0;
+  }
+  #halftone {
+    position: absolute; inset: 0; pointer-events: none; z-index: 1;
+    background-image: radial-gradient(rgba(253, 242, 208, 0.085) 1.5px, transparent 1.5px);
+    background-size: 16px 16px;
+  }
+  #grain {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    opacity: 0.14; pointer-events: none; mix-blend-mode: overlay; z-index: 5;
+  }
+  #frame {
+    position: absolute; inset: 3.8%;
+    border: 3px solid rgba(253, 242, 208, 0.28);
+    pointer-events: none; z-index: 2;
+  }
+  #content {
+    position: relative; z-index: 3;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    width: 88%; max-width: 1400px; text-align: center;
+  }
+  #torn-tag {
+    display: inline-block;
+    padding: 8px 24px;
+    background: #C83E2B;
+    color: #FDF2D0;
+    font-family: "Inter", "Liberation Sans", "DejaVu Sans", sans-serif;
+    font-weight: 800; letter-spacing: 0.18em; text-transform: uppercase;
+    clip-path: polygon(2% 6%, 98% 0%, 100% 92%, 0% 100%);
+    box-shadow: 6px 6px 0 rgba(17, 22, 36, 0.55);
+    margin-bottom: 24px;
+  }
+  #headline {
+    display: flex; flex-direction: column; align-items: center;
+    color: #FDF2D0; text-transform: uppercase;
+    line-height: 0.9; letter-spacing: 0.01em;
+    will-change: transform;
+  }
+  .hline {
+    display: block; white-space: nowrap;
+  }
+  #stamp {
+    margin-top: 34px;
+    padding: 12px 32px;
+    border: 5px solid #E5A93C;
+    color: #E5A93C;
+    background: rgba(31, 42, 68, 0.72);
+    font-family: "Inter", "Liberation Sans", "DejaVu Sans", sans-serif;
+    font-weight: 900; letter-spacing: 0.18em; text-transform: uppercase;
+    box-shadow: 5px 5px 0 rgba(17, 22, 36, 0.6);
+    will-change: transform, opacity;
+  }
+  #footer {
+    margin-top: 22px;
+    font-family: "Instrument Serif", "Bitstream Charter", "Liberation Serif", Georgia, serif;
+    font-style: italic;
+    color: rgba(253, 242, 208, 0.85);
+    letter-spacing: 0.03em;
+  }
+</style>
+</head>
+<body>
+<div id="poster">
+  <svg id="sunburst" viewBox="-50 -50 100 100" xmlns="http://www.w3.org/2000/svg"></svg>
+  <div id="halftone"></div>
+  <div id="frame"></div>
+  <div id="content">
+    <div id="torn-tag">SPECIAL EDITION</div>
+    <div id="headline"></div>
+    <div id="stamp">ISSUE 01</div>
+    <div id="footer"></div>
+  </div>
+  <svg id="grain" xmlns="http://www.w3.org/2000/svg">
+    <filter id="zgrain"><feTurbulence type="fractalNoise" baseFrequency="0.88" numOctaves="3" stitchTiles="stitch"/></filter>
+    <rect width="100%" height="100%" filter="url(#zgrain)"/>
+  </svg>
+</div>
+<script>
+let raysBuiltFor = '';
+function buildSunburst(primary, secondary) {
+  const key = primary + '|' + secondary;
+  if (raysBuiltFor === key) return;
+  raysBuiltFor = key;
+  const svg = document.getElementById('sunburst');
+  svg.innerHTML = '';
+  const rays = 16;
+  const R = 75;
+  for (let i = 0; i < rays; i++) {
+    const a0 = (i / rays) * Math.PI * 2;
+    const a1 = ((i + 0.5) / rays) * Math.PI * 2;
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', `M 0 0 L ${(Math.cos(a0)*R).toFixed(2)} ${(Math.sin(a0)*R).toFixed(2)} L ${(Math.cos(a1)*R).toFixed(2)} ${(Math.sin(a1)*R).toFixed(2)} Z`);
+    path.setAttribute('fill', i % 2 === 0 ? primary : secondary);
+    svg.appendChild(path);
+  }
+}
+
+function splitHeadlineLines(raw) {
+  const s = String(raw || 'BIG\nSTORY').trim();
+  if (s.includes('\n')) return s.split('\n').map(l => l.trim()).filter(Boolean);
+  if (s.includes('|')) return s.split('|').map(l => l.trim()).filter(Boolean);
+  const words = s.split(/\s+/);
+  if (words.length === 2 && s.length >= 7) return words;
+  return [s];
+}
+
+function getMotion() {
+  if (window.KlippoMotion) return window.KlippoMotion;
+  return {
+    springState: function(t, o) {
+      const p = Math.min(1, Math.max(0, t / 0.34));
+      const e = 1 - Math.pow(1 - p, 3);
+      return { value: e, velocity: 0 };
+    },
+    anticipateSnap: function(t, o) {
+      const d = (o && o.delay) || 0;
+      const p = Math.min(1, Math.max(0, (t - d) / 0.32));
+      return { value: 1 - Math.pow(1 - p, 3), velocity: 0, phase: p >= 1 ? 'done' : 'snap' };
+    },
+    maskedRise: function(t, o) {
+      const d = (o && o.delay) || 0;
+      const dist = (o && o.distancePx) || 26;
+      const p = Math.min(1, Math.max(0, (t - d) / 0.34));
+      const e = 1 - Math.pow(1 - p, 3);
+      return { clipPath: 'inset(0% -14% -14% -14%)', transform: 'translate3d(0px,' + ((1 - e) * dist).toFixed(2) + 'px,0px)', progress: e, velocity: 0 };
+    }
+  };
+}
+function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+window.renderFrame = function(frameIndex, timeSec, props, seed) {
+  const KM = getMotion();
+  const p = props || {};
+  // Authentic 16 fps quantized poster cadence driven by true spring physics
+  const qTime = Math.floor(timeSec * 16) / 16;
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const minDim = Math.min(vw, vh);
+
+  const bgPrimary = p.bg_color || '#1F2A44';
+  const bgAlt = p.bg_alt || '#273659';
+  const ink = p.ink_color || '#FDF2D0';
+  const accent = p.accent_color || '#C83E2B';
+  const mustard = p.badge_color || '#E5A93C';
+
+  // Shift content center slightly up when caption reserve is active
+  const sz = p.__safe_zone || {};
+  const bottomPct = sz.bottom_pct != null ? Number(sz.bottom_pct) : 0;
+  const poster = document.getElementById('poster');
+  poster.style.background = bgPrimary;
+  poster.style.paddingBottom = bottomPct > 0 ? Math.round((bottomPct * 0.55)) + '%' : '0%';
+  buildSunburst(bgPrimary, bgAlt);
+  document.getElementById('sunburst').style.transform = `translate(-50%, -50%) rotate(${(qTime * 6 + (seed % 15)).toFixed(2)}deg)`;
+
+  // Multi-line safe DOM headline (rebuilt only when headline text changes)
+  const h = document.getElementById('headline');
+  const rawHeadline = String(p.headline || 'BIG\nSTORY');
+  const lines = splitHeadlineLines(rawHeadline);
+  const maxLineLen = Math.max(3, ...lines.map(l => l.length));
+  const byWidth = (vw * 0.84) / (maxLineLen * 0.46);
+  const byHeight = (vh * 0.48) / Math.max(1, lines.length);
+  const fontSize = Math.max(54, Math.min(byWidth, byHeight, minDim * 0.24));
+  const shadowOff = Math.max(6, Math.round(fontSize * 0.085));
+
+  h.style.fontSize = fontSize.toFixed(1) + 'px';
+  h.style.color = ink;
+  h.style.textShadow = [
+    `${Math.round(shadowOff * 0.33)}px ${Math.round(shadowOff * 0.33)}px 0 ${accent}`,
+    `${Math.round(shadowOff * 0.66)}px ${Math.round(shadowOff * 0.66)}px 0 ${accent}`,
+    `${shadowOff}px ${shadowOff}px 0 ${accent}`,
+    `${shadowOff + 6}px ${shadowOff + 8}px 22px rgba(10, 14, 24, 0.45)`,
+  ].join(', ');
+
+  if (h.dataset.sig !== rawHeadline) {
+    h.dataset.sig = rawHeadline;
+    h.innerHTML = '';
+    lines.forEach(line => {
+      const div = document.createElement('div');
+      div.className = 'hline';
+      div.textContent = line;
+      h.appendChild(div);
+    });
+  }
+
+  // Quantized 16 fps spring slam for torn tag
+  const tag = document.getElementById('torn-tag');
+  tag.textContent = String(p.tag || 'SPECIAL EDITION');
+  tag.style.background = accent;
+  tag.style.color = ink;
+  tag.style.fontSize = Math.max(15, Math.round(minDim * 0.021)) + 'px';
+  const tagSnap = KM.anticipateSnap(qTime, { delay: 0.0, dipDuration: 0.06, dipAmount: 0.07, preset: 'bouncy' });
+  tag.style.opacity = String(tagSnap.phase === 'idle' ? 0 : clamp(tagSnap.value * 1.5, 0, 1));
+  tag.style.transform = `rotate(-1.8deg) translate3d(0px, ${((1 - tagSnap.value) * -28).toFixed(1)}px, 0px) scale(${Math.max(0.4, 0.86 + 0.14 * tagSnap.value).toFixed(3)})`;
+
+  // Quantized 16 fps heavy spring punch for stacked headline
+  const hSnap = KM.anticipateSnap(qTime, { delay: 0.05, dipDuration: 0.065, dipAmount: 0.05, preset: 'heavy' });
+  const zoom = (0.88 + 0.12 * hSnap.value) + Math.min(0.05, qTime * 0.018);
+  const wobble = Math.sin(qTime * 2.2 + (seed % 7)) * 0.7;
+  h.style.transform = `scale(${Math.max(0.6, zoom).toFixed(3)}) rotate(${wobble.toFixed(2)}deg)`;
+
+  // Quantized 16 fps bouncy spring slam for stamp badge
+  const s = document.getElementById('stamp');
+  s.textContent = String(p.badge || 'ISSUE 01');
+  s.style.borderColor = mustard;
+  s.style.color = mustard;
+  s.style.fontSize = Math.max(20, Math.round(minDim * 0.032)) + 'px';
+  const stampSnap = KM.anticipateSnap(qTime, { delay: 0.16, dipDuration: 0.06, dipAmount: 0.09, preset: 'bouncy' });
+  const stampScale = Math.max(0.35, 1.52 - 0.52 * stampSnap.value);
+  s.style.opacity = String(stampSnap.phase === 'idle' ? 0 : clamp(stampSnap.value * 1.6, 0, 1));
+  s.style.transform = `rotate(-5deg) scale(${stampScale.toFixed(3)})`;
+
+  const footer = document.getElementById('footer');
+  footer.textContent = p.footer ? String(p.footer) : '';
+  footer.style.display = footer.textContent ? 'block' : 'none';
+  footer.style.fontSize = Math.max(20, Math.round(minDim * 0.032)) + 'px';
+  const fRise = KM.maskedRise(qTime, { delay: 0.24, direction: 'up', distancePx: 18, preset: 'editorial', overshootPad: 12 });
+  footer.style.clipPath = fRise.clipPath;
+  footer.style.transform = fRise.transform;
+};
+</script>
+</body>
+</html>

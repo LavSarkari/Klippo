@@ -204,9 +204,19 @@ def probe_media(path: str | Path) -> dict[str, Any]:
         tags = vstream.get("tags") or {}
         if "rotate" in tags:
             try:
-                rotation = int(tags["rotate"])
-            except ValueError:
+                rotation = int(round(float(tags["rotate"])))
+            except (TypeError, ValueError):
                 rotation = 0
+        if rotation == 0:
+            for side in vstream.get("side_data_list") or []:
+                if not isinstance(side, dict):
+                    continue
+                if "rotation" in side and side.get("rotation") is not None:
+                    try:
+                        rotation = int(round(float(side["rotation"])))
+                        break
+                    except (TypeError, ValueError):
+                        continue
 
     sample_rate = int(astream["sample_rate"]) if astream and astream.get("sample_rate") else None
     channels = int(astream["channels"]) if astream and astream.get("channels") else None

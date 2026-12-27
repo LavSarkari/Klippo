@@ -13,8 +13,14 @@ class Canvas(BaseModel):
     width: int = Field(default=1080, gt=0)
     height: int = Field(default=1920, gt=0)
     fps: float = Field(default=30.0, gt=0)
+    fps_num: int = Field(default=30000, gt=0)
+    fps_den: int = Field(default=1000, gt=0)
     background_color: str = "#0D0E12"
     safe_zone_preset: str = "reels_shorts_tiktok_v1"
+
+    def rational_fps(self) -> str:
+        """Return exact rational FFmpeg fps string (e.g., 30000/1001 or 30000/1000)."""
+        return f"{self.fps_num}/{self.fps_den}"
 
 
 class StyleConfig(BaseModel):
@@ -30,11 +36,17 @@ class StyleConfig(BaseModel):
     )
     fonts: dict[str, str] = Field(
         default_factory=lambda: {
-            "display": "DejaVu Sans",
-            "body": "DejaVu Sans",
-            "italic_accent": "DejaVu Serif",
+            "display": "Liberation Sans",
+            "body": "Liberation Sans",
+            "italic_accent": "Liberation Serif",
         }
     )
+    color_grade: ColorGrade | None = None
+    caption_style: dict[str, Any] = Field(default_factory=dict)
+    transitions: dict[str, Any] = Field(default_factory=dict)
+    sfx_cues: list[dict[str, Any]] = Field(default_factory=list)
+    render_mode: Literal["ffmpeg", "unified"] = "ffmpeg"
+    caption_preset: str | None = None
     seed: int = 42
 
 
@@ -69,6 +81,7 @@ class MediaAsset(BaseModel):
     sample_rate: int | None = None
     channels: int | None = None
     matte_path: str | None = None
+    transcript_path: str | None = None
     license: str | None = None
 
 
@@ -85,6 +98,8 @@ class ColorGrade(BaseModel):
     brightness: float = Field(default=0.0, ge=-1.0, le=1.0)
     contrast: float = Field(default=1.0, ge=0.0, le=3.0)
     saturation: float = Field(default=1.0, ge=0.0, le=3.0)
+    grain: float = Field(default=0.0, ge=0.0, le=1.0)
+    vignette: float = Field(default=0.0, ge=0.0, le=1.0)
     lut_path: str | None = None
 
 
@@ -190,6 +205,7 @@ def validate_timeline_invariants(tl: Timeline) -> None:
         if asset.mode == "copy":
             validate_safe_rel_path(asset.path, "asset.path")
         validate_safe_rel_path(asset.matte_path, "asset.matte_path")
+        validate_safe_rel_path(asset.transcript_path, "asset.transcript_path")
 
     for trk in tl.tracks:
         if trk.type == "video":
@@ -267,3 +283,28 @@ def validate_timeline_invariants(tl: Timeline) -> None:
                         "VALIDATION_ERROR",
                         f"Audio clip {aud.clip_id}: src_out_ms exceeds asset duration_ms.",
                     )
+        elif trk.type == "graphics":
+            for raw in trk.clips:
+                if not isinstance(raw, dict):
+                    raise KlippoError(
+                        "VALIDATION_ERROR",
+                        f"Graphics track {trk.track_id} contains non-dict clip entry.",
+                    )
+                cid = str(raw.get("clip_id") or "gfx")
+                try:
+                    tl_start = int(raw.get("tl_start_ms", 0))
+                    tl_end = int(raw.get("tl_end_ms", 0))
+                except (TypeError, ValueError) as exc:
+                    raise KlippoError(
+                        "VALIDATION_ERROR",
+                        f"Graphics clip {cid}: tl_start_ms/tl_end_ms must be integers.",
+                    ) from exc
+                if tl_start < 0 or tl_end <= tl_start:
+                    raise KlippoError(
+                        "VALIDATION_ERROR",
+                        f"Graphics clip {cid}: requires tl_end_ms ({tl_end}) > tl_start_ms ({tl_start}) >= 0.",
+                    )
+                raw_ov = raw.get("overlay_path") or raw.get("path")
+                if raw_ov is not None:
+                    ov_str = str(raw_ov)
+                    validate_safe_rel_path(ov_str, "graphics.overlay_path")

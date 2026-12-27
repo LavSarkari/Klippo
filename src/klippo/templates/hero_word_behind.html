@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: transparent; }
+  #stage {
+    position: relative; width: 100%; height: 100%;
+    overflow: hidden;
+  }
+  #hero-wrap {
+    position: absolute; left: 50%; top: 20%;
+    transform-origin: center center;
+    display: flex; flex-direction: column; align-items: center;
+    text-align: center;
+    will-change: transform, opacity;
+  }
+  #kicker {
+    font-family: "Instrument Serif", "Bitstream Charter", "Liberation Serif", Georgia, serif;
+    font-style: italic; font-weight: 400;
+    letter-spacing: 0.04em;
+    color: rgba(255, 255, 255, 0.9);
+    text-shadow: 0 4px 20px rgba(0, 0, 0, 0.6);
+    margin-bottom: 0.14em;
+    white-space: nowrap;
+  }
+  #hero-stack {
+    position: relative;
+    display: inline-block;
+  }
+  #hero-glow {
+    position: absolute; inset: 0;
+    font-family: "Anton", "Liberation Sans", "DejaVu Sans", sans-serif;
+    font-weight: 400; line-height: 0.88;
+    text-transform: uppercase; white-space: nowrap;
+    pointer-events: none;
+    filter: blur(26px);
+    opacity: 0.36;
+  }
+  #hero {
+    position: relative;
+    font-family: "Anton", "Liberation Sans", "DejaVu Sans", sans-serif;
+    font-weight: 400; line-height: 0.88;
+    text-transform: uppercase; white-space: nowrap;
+    -webkit-background-clip: text;
+    background-clip: text;
+  }
+  #rule {
+    margin-top: 0.22em;
+    height: 3px;
+    border-radius: 999px;
+    opacity: 0.85;
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="hero-wrap">
+    <div id="kicker"></div>
+    <div id="hero-stack">
+      <div id="hero-glow" aria-hidden="true">IMPACT</div>
+      <div id="hero">IMPACT</div>
+    </div>
+    <div id="rule"></div>
+  </div>
+</div>
+<script>
+function getMotion() {
+  if (window.KlippoMotion) return window.KlippoMotion;
+  return {
+    springState: function(t, o) {
+      const p = Math.min(1, Math.max(0, t / 0.36));
+      const e = 1 - Math.pow(1 - p, 3);
+      return { value: e, velocity: 0 };
+    },
+    anticipateSnap: function(t, o) {
+      const d = (o && o.delay) || 0;
+      const p = Math.min(1, Math.max(0, (t - d) / 0.36));
+      return { value: 1 - Math.pow(1 - p, 3), velocity: 0, phase: p >= 1 ? 'done' : 'snap' };
+    },
+    maskedRise: function(t, o) {
+      const d = (o && o.delay) || 0;
+      const dist = (o && o.distancePx) || 36;
+      const p = Math.min(1, Math.max(0, (t - d) / 0.36));
+      const e = 1 - Math.pow(1 - p, 3);
+      return { clipPath: 'inset(0% -14% -14% -14%)', transform: 'translate3d(0px,' + ((1 - e) * dist).toFixed(2) + 'px,0px)', progress: e, velocity: 0 };
+    },
+    motionFX: function() { return { blurX: 0, blurY: 0, active: false, scaleX: 1, scaleY: 1 }; },
+    ensureBlurFilter: function() { return 'none'; },
+    beatTimings: function() { return { kicker: 0, headline: 0.05, visual: 0.11, accent: 0.2, secondary: function(i) { return 0.24 + i * 0.045; } }; }
+  };
+}
+function hexToRgb(hex) {
+  const clean = String(hex || '#F59E0B').replace('#', '');
+  const full = clean.length === 3 ? clean.split('').map(c => c + c).join('') : clean.padEnd(6, '0').slice(0, 6);
+  const n = parseInt(full, 16);
+  return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+}
+function lighten(hex, amt) {
+  const { r, g, b } = hexToRgb(hex);
+  const mix = v => Math.min(255, Math.round(v + (255 - v) * amt));
+  return `rgb(${mix(r)}, ${mix(g)}, ${mix(b)})`;
+}
+function darken(hex, amt) {
+  const { r, g, b } = hexToRgb(hex);
+  const mix = v => Math.max(0, Math.round(v * (1 - amt)));
+  return `rgb(${mix(r)}, ${mix(g)}, ${mix(b)})`;
+}
+
+window.renderFrame = function(frameIndex, timeSec, props, seed) {
+  const KM = getMotion();
+  const p = props || {};
+  const timings = KM.beatTimings(p);
+  const wrap = document.getElementById('hero-wrap');
+  const el = document.getElementById('hero');
+  const stack = document.getElementById('hero-stack');
+  const glow = document.getElementById('hero-glow');
+  const kicker = document.getElementById('kicker');
+  const rule = document.getElementById('rule');
+
+  const text = String(p.text || 'IMPACT');
+  const color = p.color || '#F59E0B';
+  const outlineOnly = !!p.outline_only;
+  const tracking = p.tracking != null ? Number(p.tracking) : -0.01;
+  const yPct = p.position_y != null ? Number(p.position_y) : (p.y_pct != null ? Number(p.y_pct) : 18);
+  const dur = Number(p.duration_s || 2.0);
+  const kickerText = p.kicker ? String(p.kicker) : '';
+  const showRule = p.show_rule !== false;
+  const serifMode = p.serif === true;
+  const heroPreset = (p.motion && p.motion.preset) || p.preset || 'heavy';
+
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const isLandscape = vw > vh * 1.15;
+  const minDim = Math.min(vw, vh);
+
+  // Responsive condensed display scaling across 9:16, 1:1, and 16:9
+  const maxWidthBudget = vw * (isLandscape ? 0.86 : 0.92);
+  const estByLen = maxWidthBudget / (Math.max(3.2, text.length) * (serifMode ? 0.54 : 0.44));
+  const maxH = vh * (isLandscape ? 0.36 : 0.28);
+  const size = Math.max(minDim * 0.11, Math.min(estByLen, maxH, vw * 0.36));
+
+  const fontStack = serifMode
+    ? '"Instrument Serif", "Bitstream Charter", "Liberation Serif", Georgia, serif'
+    : '"Anton", "Liberation Sans", "DejaVu Sans", sans-serif';
+
+  el.textContent = text;
+  glow.textContent = text;
+  el.style.fontFamily = fontStack;
+  glow.style.fontFamily = fontStack;
+  el.style.fontSize = size + 'px';
+  glow.style.fontSize = size + 'px';
+  el.style.letterSpacing = tracking + 'em';
+  glow.style.letterSpacing = tracking + 'em';
+
+  if (outlineOnly) {
+    el.style.backgroundImage = 'none';
+    el.style.color = 'transparent';
+    el.style.webkitTextStroke = Math.max(3, size * 0.022) + 'px ' + color;
+    el.style.textShadow = 'none';
+    el.style.filter = 'none';
+    glow.style.display = 'none';
+  } else {
+    // Layered editorial gradient fill + accent-only glow
+    const { r, g, b } = hexToRgb(color);
+    el.style.backgroundImage = `linear-gradient(180deg, ${lighten(color, 0.28)} 0%, ${color} 52%, ${darken(color, 0.22)} 100%)`;
+    el.style.color = 'transparent';
+    el.style.webkitTextFillColor = 'transparent';
+    el.style.webkitTextStroke = '0px transparent';
+    el.style.filter = `drop-shadow(0 ${Math.round(size * 0.06)}px ${Math.round(size * 0.12)}px rgba(0,0,0,0.48))`;
+    glow.style.display = 'block';
+    glow.style.color = `rgb(${r}, ${g}, ${b})`;
+    glow.style.opacity = String(0.28 + 0.06 * Math.sin(timeSec * 3.0 + (seed % 5)));
+  }
+
+  // Optional serif italic kicker with staggered maskedRise
+  if (kickerText) {
+    kicker.textContent = kickerText;
+    kicker.style.display = 'block';
+    kicker.style.fontSize = Math.max(20, size * 0.22) + 'px';
+    kicker.style.color = p.kicker_color || 'rgba(255,255,255,0.92)';
+    const kRise = KM.maskedRise(timeSec, {
+      delay: timings.kicker,
+      direction: 'up',
+      distancePx: 22,
+      preset: 'editorial',
+      overshootPad: 14
+    });
+    kicker.style.clipPath = kRise.clipPath;
+    kicker.style.transform = kRise.transform;
+    kicker.style.opacity = kRise.progress > 0.01 ? '1' : '0';
+  } else {
+    kicker.style.display = 'none';
+  }
+
+  // Physics-driven hero entry: anticipateSnap (heavy) + maskedRise + velocity directional blur
+  const exitT = Math.min(1, Math.max(0, (dur - timeSec) / 0.24));
+  const snap = KM.anticipateSnap(timeSec, {
+    delay: timings.headline,
+    dipDuration: 0.07,
+    dipAmount: 0.065,
+    preset: heroPreset
+  });
+  const rise = KM.maskedRise(timeSec, {
+    delay: timings.headline,
+    direction: 'up',
+    distancePx: Math.round(vh * 0.055),
+    preset: heroPreset === 'heavy' ? 'editorial' : heroPreset,
+    overshootPad: 16
+  });
+
+  // Velocity-driven directional motion blur on fast snap/rise frames only
+  const velYPx = Math.abs(rise.velocity) * vh * 0.055;
+  const fx = KM.motionFX(0, velYPx, snap.velocity, {
+    blurScale: 0.006,
+    maxBlurPx: 10,
+    blurThreshold: 1.0,
+    squashAmount: 0.00012,
+    maxSquash: 0.06
+  });
+  const blurFilter = fx.active ? KM.ensureBlurFilter('hero-motion-blur', fx.blurX, fx.blurY) : 'none';
+  stack.style.filter = blurFilter;
+  stack.style.clipPath = rise.clipPath;
+  stack.style.transform = rise.transform;
+
+  const driftX = Math.sin(timeSec * 1.15 + (seed % 11)) * (vw * 0.006);
+  const driftY = Math.sin(timeSec * 1.65 + (seed % 7)) * (vh * 0.004);
+  const scaleBase = Math.max(0.72, 0.80 + 0.20 * snap.value);
+  const breathe = snap.phase === 'done' ? Math.sin(timeSec * 2.1) * 0.006 : 0;
+  const opacity = Math.min(1, Math.max(0, rise.progress * 2.0)) * Math.min(1, exitT * 1.6);
+
+  wrap.style.top = yPct + '%';
+  wrap.style.opacity = String(opacity);
+  wrap.style.transform = `translate(-50%, 0) translate3d(${driftX.toFixed(2)}px, ${driftY.toFixed(2)}px, 0) scale(${(scaleBase + breathe).toFixed(4)})`;
+
+  // Staggered accent rule springing open from center
+  if (showRule && !outlineOnly) {
+    const rw = Math.min(vw * 0.42, Math.max(80, size * 1.25));
+    const ruleSpring = Math.max(0, KM.springState(timeSec - timings.accent, { preset: 'snappy' }).value);
+    rule.style.display = 'block';
+    rule.style.width = rw.toFixed(1) + 'px';
+    rule.style.transformOrigin = 'center center';
+    rule.style.transform = `scaleX(${Math.min(1.08, ruleSpring).toFixed(4)})`;
+    rule.style.height = Math.max(3, Math.round(minDim * 0.0045)) + 'px';
+    rule.style.background = `linear-gradient(90deg, transparent, ${color}, transparent)`;
+    rule.style.boxShadow = `0 0 18px ${color}88`;
+  } else {
+    rule.style.display = 'none';
+  }
+};
+</script>
+</body>
+</html>

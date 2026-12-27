@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #DCE8EE; }
+  #canvas {
+    position: relative; width: 100%; height: 100%; overflow: hidden;
+    background: linear-gradient(180deg, #C7DFEC 0%, #DFECF1 34%, #EFE9DD 34.4%, #E6DEC9 100%);
+    font-family: "Instrument Serif", "Bitstream Charter", "Liberation Serif", Georgia, serif;
+    color: #16181D;
+  }
+  #grain {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    opacity: 0.095; pointer-events: none; mix-blend-mode: multiply; z-index: 6;
+  }
+  #map-svg {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    pointer-events: none; z-index: 2;
+  }
+  #header {
+    position: absolute; left: 7.5%; right: 7.5%; top: 9%;
+    z-index: 3; will-change: transform, opacity;
+  }
+  #tag-row {
+    display: flex; align-items: center; gap: 12px; margin-bottom: 14px;
+  }
+  #tag {
+    display: inline-block; padding: 5px 14px;
+    background: #16181D; color: #FFFFFF;
+    font-family: "Inter", "Liberation Sans", "DejaVu Sans", sans-serif;
+    font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase;
+  }
+  #date-stamp {
+    font-family: "Inter", "Liberation Sans", "DejaVu Sans", sans-serif;
+    font-weight: 700; letter-spacing: 0.1em; color: #475569; text-transform: uppercase;
+  }
+  #headline {
+    font-weight: 400; line-height: 1.03; letter-spacing: -0.015em;
+    color: #16181D;
+  }
+  #accent {
+    color: #1D4ED8; font-style: italic;
+  }
+  #stamp-badge {
+    margin-left: auto;
+    padding: 7px 16px;
+    border: 3.5px solid #B91C1C;
+    color: #B91C1C;
+    background: rgba(255, 252, 245, 0.9);
+    font-family: "Inter", "Liberation Sans", "DejaVu Sans", sans-serif;
+    font-weight: 900; letter-spacing: 0.16em; text-transform: uppercase;
+    will-change: transform, opacity;
+    flex-shrink: 0;
+  }
+  #cutout-card {
+    position: absolute; left: 7.5%; right: 7.5%; bottom: 8%;
+    z-index: 4;
+    background: #FFFFFF;
+    border: 6px solid #FFFFFF;
+    clip-path: polygon(0.5% 4%, 14% 0%, 30% 3%, 48% 0.5%, 67% 3.5%, 86% 0%, 99.5% 4%, 100% 94%, 88% 100%, 71% 96%, 52% 99.5%, 33% 96.5%, 14% 100%, 0% 94%);
+    filter: drop-shadow(0 20px 36px rgba(22, 24, 29, 0.22));
+    padding: 20px 28px;
+    display: flex; align-items: center; justify-content: space-between; gap: 18px;
+    font-family: "Inter", "Liberation Sans", "DejaVu Sans", sans-serif;
+    will-change: transform, opacity;
+  }
+  .end-lbl {
+    font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: #334155;
+    white-space: nowrap;
+  }
+  .counter-wrap {
+    text-align: center; flex: 1; min-width: 0;
+  }
+  #num {
+    color: #1D4ED8; font-weight: 900; line-height: 0.96;
+    font-variant-numeric: tabular-nums;
+  }
+  #counter-lbl {
+    color: #64748B; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase;
+    margin-top: 3px;
+  }
+  #camera {
+    position: relative; width: 100%; height: 100%;
+    transform-origin: center center; will-change: transform;
+  }
+</style>
+</head>
+<body>
+<div id="canvas">
+  <div id="camera">
+    <svg id="map-svg" xmlns="http://www.w3.org/2000/svg">
+      <!-- Populated dynamically for exact viewport aspect (9:16, 1:1, 16:9) -->
+      <g id="horizon-group"></g>
+      <g id="ruler-group"></g>
+      <path id="arc-shadow" fill="none" stroke="rgba(22,24,29,0.12)" stroke-width="12" stroke-linecap="round" />
+      <path id="arc" fill="none" stroke="#1D4ED8" stroke-width="7" stroke-linecap="round" />
+      <circle id="origin-pin" r="10" fill="#16181D" stroke="#FFFFFF" stroke-width="5" />
+      <circle id="dest-pulse" r="14" fill="none" stroke="#DC2626" stroke-width="3" opacity="0" />
+      <circle id="dest-pin" r="14" fill="#DC2626" stroke="#FFFFFF" stroke-width="5" />
+      <circle id="runner-dot" r="7" fill="#FFFFFF" stroke="#1D4ED8" stroke-width="3.5" opacity="0" />
+    </svg>
+    <div id="header">
+      <div id="tag-row">
+        <div id="tag">DISPATCH</div>
+        <div id="date-stamp"></div>
+        <div id="stamp-badge">ARCHIVE</div>
+      </div>
+      <div id="headline"><span id="headline-text"></span> <span id="accent"></span></div>
+    </div>
+    <div id="cutout-card">
+      <span class="end-lbl" id="fromLbl">START</span>
+      <div class="counter-wrap">
+        <div id="num">0</div>
+        <div id="counter-lbl"></div>
+      </div>
+      <span class="end-lbl" id="toLbl">FINISH</span>
+    </div>
+  </div>
+  <svg id="grain" xmlns="http://www.w3.org/2000/svg">
+    <filter id="egrain"><feTurbulence type="fractalNoise" baseFrequency="0.82" numOctaves="3" stitchTiles="stitch"/></filter>
+    <rect width="100%" height="100%" filter="url(#egrain)"/>
+  </svg>
+</div>
+<script>
+function getMotion() {
+  if (window.KlippoMotion) return window.KlippoMotion;
+  return {
+    springState: function(t, o) {
+      const p = Math.min(1, Math.max(0, t / 0.42));
+      const e = 1 - Math.pow(1 - p, 3);
+      return { value: e, velocity: 0 };
+    },
+    anticipateSnap: function(t, o) {
+      const d = (o && o.delay) || 0;
+      const p = Math.min(1, Math.max(0, (t - d) / 0.34));
+      return { value: 1 - Math.pow(1 - p, 3), velocity: 0, phase: p >= 1 ? 'done' : 'snap' };
+    },
+    maskedRise: function(t, o) {
+      const d = (o && o.delay) || 0;
+      const dist = (o && o.distancePx) || 24;
+      const p = Math.min(1, Math.max(0, (t - d) / 0.36));
+      const e = 1 - Math.pow(1 - p, 3);
+      return { clipPath: 'inset(0% -12% -12% -12%)', transform: 'translate3d(0px,' + ((1 - e) * dist).toFixed(2) + 'px,0px)', progress: e, velocity: 0 };
+    },
+    motionFX: function() { return { blurX: 0, blurY: 0, active: false, scaleX: 1, scaleY: 1 }; },
+    ensureBlurFilter: function() { return 'none'; },
+    beatTimings: function() { return { kicker: 0, headline: 0.05, visual: 0.11, accent: 0.2, secondary: function(i) { return 0.24 + i * 0.045; } }; }
+  };
+}
+function resolveSafeZone(p, vw, vh) {
+  const isLandscape = vw > vh * 1.18;
+  const isSquare = Math.abs(vw - vh) <= Math.max(vw, vh) * 0.15;
+  const defaultBottom = isSquare ? 20 : (isLandscape ? 21 : 22);
+  const sz = p.__safe_zone || {};
+  return {
+    top_pct: sz.top_pct != null ? Number(sz.top_pct) : 6,
+    bottom_pct: sz.bottom_pct != null ? Number(sz.bottom_pct) : defaultBottom,
+    left_pct: sz.left_pct != null ? Number(sz.left_pct) : 6,
+    right_pct: sz.right_pct != null ? Number(sz.right_pct) : 6
+  };
+}
+function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+let lastGridKey = '';
+
+function buildBackgroundMarks(vw, vh, rulerY) {
+  const key = `${vw}x${vh}@${Math.round(rulerY)}`;
+  if (lastGridKey === key) return;
+  lastGridKey = key;
+
+  const hGroup = document.getElementById('horizon-group');
+  hGroup.innerHTML = '';
+  const horizonY = vh * 0.34;
+  // Subtle archival skyline blocks sitting on the horizon line
+  const blocks = [0.06, 0.14, 0.21, 0.31, 0.44, 0.56, 0.68, 0.79, 0.88];
+  blocks.forEach((bx, idx) => {
+    const bw = vw * (0.045 + (idx % 3) * 0.02);
+    const bh = vh * (0.028 + ((idx * 17) % 5) * 0.011);
+    const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    rect.setAttribute('x', String((vw * bx).toFixed(1)));
+    rect.setAttribute('y', String((horizonY - bh).toFixed(1)));
+    rect.setAttribute('width', String(bw.toFixed(1)));
+    rect.setAttribute('height', String(bh.toFixed(1)));
+    rect.setAttribute('fill', idx % 2 === 0 ? 'rgba(22,24,29,0.08)' : 'rgba(29,78,216,0.08)');
+    hGroup.appendChild(rect);
+  });
+
+  // Timeline ruler scale ticks across the middle paper area
+  const rGroup = document.getElementById('ruler-group');
+  rGroup.innerHTML = '';
+  const x0 = vw * 0.09, x1 = vw * 0.91;
+  const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+  line.setAttribute('x1', String(x0)); line.setAttribute('y1', String(rulerY));
+  line.setAttribute('x2', String(x1)); line.setAttribute('y2', String(rulerY));
+  line.setAttribute('stroke', 'rgba(22,24,29,0.22)'); line.setAttribute('stroke-width', '2');
+  rGroup.appendChild(line);
+  const ticks = 24;
+  for (let i = 0; i <= ticks; i++) {
+    const tx = x0 + ((x1 - x0) * i) / ticks;
+    const major = i % 4 === 0;
+    const t = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    t.setAttribute('x1', String(tx.toFixed(1)));
+    t.setAttribute('y1', String((rulerY - (major ? 14 : 7)).toFixed(1)));
+    t.setAttribute('x2', String(tx.toFixed(1)));
+    t.setAttribute('y2', String((rulerY + (major ? 4 : 2)).toFixed(1)));
+    t.setAttribute('stroke', major ? 'rgba(22,24,29,0.34)' : 'rgba(22,24,29,0.18)');
+    t.setAttribute('stroke-width', major ? '2.5' : '1.5');
+    rGroup.appendChild(t);
+  }
+}
+
+window.renderFrame = function(frameIndex, timeSec, props, seed) {
+  const KM = getMotion();
+  const p = props || {};
+  const timings = KM.beatTimings(p);
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const isLandscape = vw > vh * 1.18;
+  const minDim = Math.min(vw, vh);
+  const accentColor = p.accent_color || '#1D4ED8';
+  const dur = Number(p.duration_s || 3.2);
+  const sz = resolveSafeZone(p, vw, vh);
+  const captionSafeTop = vh * (1 - sz.bottom_pct / 100);
+  const safeBottomPx = Math.max(vh * 0.06, vh - captionSafeTop + 16);
+
+  // Position cutout card strictly above caption safe zone
+  const card = document.getElementById('cutout-card');
+  card.style.bottom = safeBottomPx.toFixed(1) + 'px';
+  const estCardTop = vh - safeBottomPx - Math.max(96, minDim * 0.14);
+  const rulerY = Math.min(vh * 0.64, estCardTop - 22);
+
+  // Dynamic viewport-matched SVG (fixes hardcoded 1080x1920 viewBox)
+  const svg = document.getElementById('map-svg');
+  svg.setAttribute('viewBox', `0 0 ${vw} ${vh}`);
+  buildBackgroundMarks(vw, vh, rulerY);
+
+  // Fully prop-driven headline
+  document.getElementById('tag').textContent = String(p.tag || 'REPORT');
+  document.getElementById('tag').style.fontSize = Math.max(13, Math.round(minDim * 0.018)) + 'px';
+  document.getElementById('date-stamp').textContent = p.date_label ? String(p.date_label) : '';
+  document.getElementById('date-stamp').style.fontSize = Math.max(12, Math.round(minDim * 0.016)) + 'px';
+
+  const headlineText = p.headline != null ? String(p.headline) : 'From draft to screen in';
+  const accentWord = p.accent_word != null ? String(p.accent_word) : '410 days';
+  const hlEl = document.getElementById('headline');
+  hlEl.style.fontSize = Math.max(38, Math.round(minDim * (isLandscape ? 0.084 : 0.080))) + 'px';
+  document.getElementById('headline-text').textContent = headlineText;
+  const accEl = document.getElementById('accent');
+  accEl.textContent = accentWord;
+  accEl.style.color = accentColor;
+
+  document.getElementById('fromLbl').textContent = String(p.from_label || 'START');
+  document.getElementById('toLbl').textContent = String(p.to_label || 'FINISH');
+  document.getElementById('fromLbl').style.fontSize = Math.max(14, Math.round(minDim * 0.022)) + 'px';
+  document.getElementById('toLbl').style.fontSize = Math.max(14, Math.round(minDim * 0.022)) + 'px';
+
+  const targetNum = Number(p.counter_to != null ? p.counter_to : 410);
+  const numPrefix = p.counter_prefix || '';
+  const numSuffix = p.counter_suffix || '';
+  const numEl = document.getElementById('num');
+  numEl.style.color = accentColor;
+  numEl.style.fontSize = Math.max(30, Math.round(minDim * 0.056)) + 'px';
+
+  const cntLbl = document.getElementById('counter-lbl');
+  cntLbl.textContent = p.counter_label ? String(p.counter_label) : '';
+  cntLbl.style.display = cntLbl.textContent ? 'block' : 'none';
+  cntLbl.style.fontSize = Math.max(11, Math.round(minDim * 0.015)) + 'px';
+
+  // Route arc geometry matched to viewport & safe zone
+  const xStart = vw * 0.14;
+  const xEnd = vw * 0.86;
+  const yBase = Math.min(rulerY - 24, vh * (isLandscape ? 0.62 : 0.58));
+  const yPeak = Math.min(yBase - vh * 0.14, vh * 0.36);
+  const arcD = `M ${xStart.toFixed(1)} ${yBase.toFixed(1)} Q ${(vw * 0.5).toFixed(1)} ${yPeak.toFixed(1)} ${xEnd.toFixed(1)} ${(yBase - vh * 0.026).toFixed(1)}`;
+  const arc = document.getElementById('arc');
+  const arcShadow = document.getElementById('arc-shadow');
+  arc.setAttribute('d', arcD);
+  arcShadow.setAttribute('d', arcD);
+  arc.setAttribute('stroke', accentColor);
+
+  const prog = clamp(KM.springState(timeSec - 0.14, { preset: 'editorial' }).value, 0, 1);
+  const len = arc.getTotalLength();
+  arc.style.strokeDasharray = '18 14';
+  arc.style.strokeDashoffset = String(len * (1 - prog));
+  arcShadow.style.strokeDasharray = String(len);
+  arcShadow.style.strokeDashoffset = String(len * (1 - prog));
+
+  const oPin = document.getElementById('origin-pin');
+  const oPinScale = Math.max(0, KM.springState(timeSec - 0.06, { preset: 'snappy' }).value);
+  oPin.setAttribute('cx', xStart.toFixed(1));
+  oPin.setAttribute('cy', yBase.toFixed(1));
+  oPin.setAttribute('r', (10 * oPinScale).toFixed(1));
+
+  const dPin = document.getElementById('dest-pin');
+  const dPulse = document.getElementById('dest-pulse');
+  const destY = yBase - vh * 0.026;
+  dPin.setAttribute('cx', xEnd.toFixed(1));
+  dPin.setAttribute('cy', destY.toFixed(1));
+  dPulse.setAttribute('cx', xEnd.toFixed(1));
+  dPulse.setAttribute('cy', destY.toFixed(1));
+
+  const pinSnap = KM.anticipateSnap(timeSec, { delay: 0.52, dipDuration: 0.05, dipAmount: 0.08, preset: 'bouncy' });
+  const pinR = Math.max(0, 14 * pinSnap.value);
+  dPin.setAttribute('r', pinR.toFixed(1));
+  if (pinSnap.value > 0.25) {
+    const pulseCycle = (timeSec * 1.6) % 1;
+    dPulse.setAttribute('r', (14 + pulseCycle * 26).toFixed(1));
+    dPulse.setAttribute('opacity', ((1 - pulseCycle) * 0.65 * clamp(pinSnap.value, 0, 1)).toFixed(2));
+  } else {
+    dPulse.setAttribute('opacity', '0');
+  }
+
+  const runner = document.getElementById('runner-dot');
+  if (prog > 0.02 && prog < 0.99) {
+    const pt = arc.getPointAtLength(len * prog);
+    runner.setAttribute('cx', pt.x.toFixed(1));
+    runner.setAttribute('cy', pt.y.toFixed(1));
+    runner.setAttribute('stroke', accentColor);
+    runner.setAttribute('opacity', '1');
+  } else {
+    runner.setAttribute('opacity', '0');
+  }
+
+  const countP = clamp(KM.springState(timeSec - 0.16, { preset: 'editorial' }).value, 0, 1.03);
+  numEl.textContent = `${numPrefix}${Math.round(targetNum * countP)}${numSuffix}`;
+
+  // Stamp slam badge with anticipateSnap (bouncy) + brief velocity-driven blur
+  const stamp = document.getElementById('stamp-badge');
+  const stampTxt = p.stamp || '';
+  if (stampTxt) {
+    stamp.style.display = 'block';
+    stamp.textContent = String(stampTxt);
+    stamp.style.fontSize = Math.max(15, Math.round(minDim * 0.022)) + 'px';
+    const stSnap = KM.anticipateSnap(timeSec, { delay: 0.42, dipDuration: 0.06, dipAmount: 0.10, preset: 'bouncy' });
+    const fx = KM.motionFX(stSnap.velocity * 18, stSnap.velocity * 22, stSnap.velocity, {
+      blurScale: 0.008,
+      maxBlurPx: 8,
+      blurThreshold: 1.0
+    });
+    stamp.style.filter = fx.active ? KM.ensureBlurFilter('stamp-motion-blur', fx.blurX, fx.blurY) : 'none';
+    const stampScale = Math.max(0.25, 1.52 - 0.52 * stSnap.value);
+    stamp.style.opacity = String(stSnap.phase === 'idle' ? 0 : clamp(stSnap.value * 1.6, 0, 1));
+    stamp.style.transform = `rotate(-8deg) scale(${stampScale.toFixed(3)})`;
+  } else {
+    stamp.style.display = 'none';
+  }
+
+  // Gentle camera drift + header maskedRise + cutout card gentle spring
+  const header = document.getElementById('header');
+  const hRise = KM.maskedRise(timeSec, { delay: timings.kicker, direction: 'up', distancePx: 24, preset: 'editorial', overshootPad: 14 });
+  header.style.clipPath = hRise.clipPath;
+  header.style.opacity = String(clamp(hRise.progress * 1.8, 0, 1));
+  header.style.transform = hRise.transform;
+
+  const cSpring = KM.springState(timeSec - timings.visual, { preset: 'gentle' }).value;
+  card.style.opacity = String(clamp(cSpring * 1.8, 0, 1));
+  card.style.transform = `translate3d(0px, ${((1 - cSpring) * 26).toFixed(1)}px, 0px) rotate(${(Math.sin(timeSec * 0.7 + (seed % 5)) * 0.35).toFixed(2)}deg)`;
+
+  const camDriftP = clamp(KM.springState(timeSec, { preset: 'gentle' }).value, 0, 1.05);
+  const camDrift = 1.0 + Math.min(0.03, (timeSec / Math.max(0.5, dur)) * 0.022 + (camDriftP - 1) * 0.008);
+  document.getElementById('camera').style.transform = `scale(${camDrift.toFixed(4)})`;
+};
+</script>
+</body>
+</html>

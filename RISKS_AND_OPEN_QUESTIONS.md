@@ -4,7 +4,7 @@
 
 | ID | Risk | Severity | Likelihood | Mitigation |
 |---|---|---|---|---|
-| **R1** | **MediaPipe hair/edge quality vs. RVM:** Cross-platform Apache-2.0 MediaPipe segmentation produces harder edges around hair/fingers than GPL-3.0 RVM. | Medium | High | Apply temporal mask smoothing + joint bilateral/feather edge refinement in OpenCV; add subtle rim/drop-shadow lighting wrap; allow graceful foreground fallback when confidence is low. |
+| **R1** | **MediaPipe hair/edge quality vs. RVM:** Cross-platform Apache-2.0 MediaPipe segmentation produces harder edges around hair/fingers than GPL-3.0 RVM. | Medium | High | Apply temporal mask smoothing + feathered alpha refinement; allow graceful foreground fallback when confidence/model is absent. *(Note: `mediapipe==1.5.0` removed legacy `mp.solutions`; `depth.py` uses `mediapipe.tasks` ImageSegmenter and `depth_available()` honestly reports `ready: false` until a local `.tflite`/`.task` model is provided in `~/.klippo/models/` or `KLIPPO_SEGMENTER_MODEL`.)* |
 | **R2** | **8 GB RAM OOM with Chromium + Whisper + FFmpeg:** Running multiple heavy runtimes simultaneously can crash 8 GB RAM laptops. | High | Medium | Run stages sequentially with explicit teardown (`gc.collect()`, subprocess exit); cap Tier 2 Chromium to 1 worker with `--no-browser-gpu` on ≤8 GB RAM; default to `faster-whisper` `base`/`small` `int8`; keep Tier 1 FFmpeg-only usable everywhere. |
 | **R3** | **FFmpeg version fragmentation & security advisories:** Users have wildly varying FFmpeg builds (some old, some missing `libass` or `loudnorm`). | Medium | High | `klippo doctor --json` verifies FFmpeg ≥6.1, required filters, and flags stale versions; `klippo setup-ffmpeg` provides optional SHA-256-verified static build in user space. |
 | **R4** | **VFR (Variable Frame Rate) phone footage causing A/V desync:** Phone clips often drift audio vs captions during cuts. | High | High | Detect VFR during `klippo_media_probe` and offer automatic CFR proxy normalization (`fps=30`, `-vsync cfr`) into `.cache/` before cutting/transcription. |
@@ -39,9 +39,9 @@
    - Should the Phase 4 MCP App UI (`aux_pane`) bundle pre-built static HTML in the plugin repo to avoid requiring Node.js for end users? (Recommended: **yes**, single self-contained HTML file `< 10 MiB`.)
 4. **Caption Precision Default:**
    - Is `faster-whisper`'s native attention-based word timestamp accuracy sufficient for karaoke/behind-head sync on fast-talking reels, or should we benchmark a lightweight MIT/Apache forced aligner (like `ctc-forced-aligner`) against WhisperX?
-5. **Starter Audio Assets:**
-   - Should Klippo ship **synthesized** procedural SFX (whoosh/pop/hit generated deterministically via Python/FFmpeg) vs. curated CC0 audio files? (Synthesized SFX carry zero attribution risk and tiny repo size; CC0 music beds can be fetched on demand.)
+5. **Starter Audio Assets (Resolved 2026-12-27):**
+   - Klippo ships **7 CC0 synthesized procedural SFX** (`whoosh`, `pop`, `hit`, `riser`, `tick`, `shutter`, `sub_boom`) generated deterministically via `audio.py` and indexed by `klippo_audio_catalog` (zero attribution risk, tiny repo size; CC0 music beds remain user-supplied).
 6. **Optional Local TTS for Faceless Mode (`klippo-editorial-cutout`):**
    - Which local TTS engine offers the best permissive license + voice quality + low RAM footprint on Windows/Linux CPU (e.g., evaluate Piper vs. Kokoro weights before Phase 3)?
-7. **Klippo Repository License Confirmation:**
-   - Confirm **Apache-2.0** (recommended) vs. **MIT** before adding `LICENSE` in Phase 0.
+7. **Klippo Repository License Confirmation (Resolved 2026-12-27):**
+   - **Apache-2.0** confirmed — root `LICENSE` file is Apache-2.0.

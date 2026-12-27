@@ -1,0 +1,465 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #F5F0E6; }
+  #paper {
+    position: relative; width: 100%; height: 100%; overflow: hidden;
+    background: radial-gradient(circle at 18% 14%, #FCF9F3 0%, #F2EBDC 58%, #E6DCC8 100%);
+    color: #1C1917;
+    font-family: "Instrument Serif", "Bitstream Charter", "Liberation Serif", Georgia, serif;
+  }
+  #grid {
+    position: absolute; inset: 0; pointer-events: none;
+    background-image:
+      linear-gradient(to right, rgba(28,25,23,0.045) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(28,25,23,0.045) 1px, transparent 1px);
+    background-size: 48px 48px;
+  }
+  #grain {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    opacity: 0.085; pointer-events: none; mix-blend-mode: multiply;
+  }
+  #layout {
+    position: relative; z-index: 2; width: 100%; height: 100%;
+    display: flex; flex-direction: column; justify-content: flex-start;
+    padding: 6% 8.5% 22%;
+    gap: 44px;
+  }
+  #layout.square {
+    padding: 4.8% 8% 21%;
+    gap: 40px;
+  }
+  #layout.landscape {
+    flex-direction: row; align-items: center; justify-content: center;
+    gap: 6%; padding: 6% 7.5% 22%;
+  }
+  #header-col {
+    flex: 0 0 auto;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  #layout.square #header-col { gap: 8px; }
+  #layout.landscape #header-col { flex: 1.05; }
+  #eyebrow {
+    font-family: "Inter", "Liberation Sans", "DejaVu Sans", sans-serif;
+    font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase;
+    color: #78716C; display: flex; align-items: center; gap: 10px;
+  }
+  #eyebrow-dot {
+    width: 10px; height: 10px; border-radius: 50%; background: #DC4A2D; flex-shrink: 0;
+  }
+  #title {
+    font-weight: 400; line-height: 1.04; letter-spacing: -0.015em;
+    color: #1C1917;
+  }
+  .word {
+    display: inline-block; margin-right: 0.22em;
+  }
+  #accent-wrap {
+    position: relative; display: inline-block;
+  }
+  #accent-hl {
+    position: absolute; left: -0.08em; right: -0.08em; bottom: 0.08em; height: 0.34em;
+    background: rgba(245, 158, 11, 0.34);
+    border-radius: 6px 12px 8px 4px;
+    transform-origin: left center; z-index: -1;
+  }
+  #accent {
+    font-style: italic; color: #DC4A2D; position: relative;
+  }
+  #card-col {
+    position: relative; flex: 0 0 auto; display: flex; justify-content: center;
+  }
+  #layout.landscape #card-col { flex: 0.95; }
+  #card {
+    position: relative; width: 100%; max-width: 820px;
+    background: #FFFEFA;
+    border-radius: 16px;
+    border: 2px solid #E4DCCB;
+    box-shadow:
+      0 28px 64px rgba(28, 25, 23, 0.16),
+      0 4px 12px rgba(28, 25, 23, 0.08);
+    font-family: "Inter", "Liberation Sans", "DejaVu Sans", sans-serif;
+  }
+  #tape {
+    position: absolute; top: -18px; left: 50%; transform: translateX(-50%) rotate(-2.5deg);
+    width: 138px; height: 34px;
+    background: rgba(245, 224, 173, 0.72);
+    border: 1px solid rgba(180, 150, 90, 0.3);
+    box-shadow: 0 3px 8px rgba(28,25,23,0.1);
+    z-index: 4;
+  }
+  #pin {
+    position: absolute; top: -14px; right: 28px;
+    width: 26px; height: 26px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #F06D52, #DC4A2D 65%, #A62F18);
+    box-shadow: 0 6px 12px rgba(28,25,23,0.28);
+    z-index: 5;
+  }
+  #card-label {
+    font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase;
+    color: #DC4A2D; margin-bottom: 10px;
+  }
+  #card-stat {
+    font-family: "Instrument Serif", "Bitstream Charter", "Liberation Serif", Georgia, serif;
+    color: #1C1917; line-height: 0.96; margin-bottom: 10px;
+  }
+  #card-text {
+    font-weight: 700; line-height: 1.24; color: #1C1917;
+  }
+  #body-lines {
+    margin-top: 14px; display: flex; flex-direction: column; gap: 9px;
+  }
+  .bullet {
+    display: flex; align-items: flex-start; gap: 10px;
+    color: #44403C; font-weight: 500; line-height: 1.32;
+  }
+  .bullet-mark {
+    width: 8px; height: 8px; border-radius: 50%; background: #DC4A2D;
+    margin-top: 0.42em; flex-shrink: 0;
+  }
+  #svg-marks {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    pointer-events: none; z-index: 3; overflow: visible;
+  }
+</style>
+</head>
+<body>
+<div id="paper">
+  <div id="grid"></div>
+  <svg id="grain" xmlns="http://www.w3.org/2000/svg">
+    <filter id="pgrain"><feTurbulence type="fractalNoise" baseFrequency="0.72" numOctaves="3" stitchTiles="stitch"/></filter>
+    <rect width="100%" height="100%" filter="url(#pgrain)"/>
+  </svg>
+  <div id="layout">
+    <div id="header-col">
+      <div id="eyebrow"><span id="eyebrow-dot"></span><span id="kicker">EXPLAINER</span></div>
+      <div id="title">
+        <span id="lead-words"></span>
+        <span id="accent-wrap"><span id="accent-hl"></span><span id="accent">clearly</span></span>
+      </div>
+    </div>
+    <div id="card-col">
+      <div id="card">
+        <div id="tape"></div>
+        <div id="pin"></div>
+        <div id="card-label">KEY TAKEAWAY</div>
+        <div id="card-stat"></div>
+        <div id="card-text">Visual storytelling on tactile cream paper</div>
+        <div id="body-lines"></div>
+      </div>
+    </div>
+  </div>
+  <svg id="svg-marks" xmlns="http://www.w3.org/2000/svg">
+    <path id="underline" fill="none" stroke="#DC4A2D" stroke-width="5" stroke-linecap="round" />
+    <path id="ring" fill="none" stroke="#DC4A2D" stroke-width="4.5" stroke-linecap="round" opacity="0.88" />
+    <path id="arrow" fill="none" stroke="#1C1917" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" opacity="0.72" />
+  </svg>
+</div>
+<script>
+function getMotion() {
+  if (window.KlippoMotion) return window.KlippoMotion;
+  return {
+    springState: function(t, o) {
+      const p = Math.min(1, Math.max(0, t / 0.42));
+      const e = 1 - Math.pow(1 - p, 3);
+      return { value: (o && o.from !== undefined ? o.from : 0) + ((o && o.to !== undefined ? o.to : 1) - (o && o.from !== undefined ? o.from : 0)) * e, velocity: 0 };
+    },
+    anticipateSnap: function(t, o) {
+      const d = (o && o.delay) || 0;
+      const p = Math.min(1, Math.max(0, (t - d) / 0.36));
+      return { value: 1 - Math.pow(1 - p, 3), velocity: 0, phase: p >= 1 ? 'done' : 'snap' };
+    },
+    maskedRise: function(t, o) {
+      const d = (o && o.delay) || 0;
+      const dist = (o && o.distancePx) || 28;
+      const p = Math.min(1, Math.max(0, (t - d) / 0.38));
+      const e = 1 - Math.pow(1 - p, 3);
+      return { clipPath: 'inset(0% -12% -12% -12%)', transform: 'translate3d(0px,' + ((1 - e) * dist).toFixed(2) + 'px,0px)', progress: e, velocity: 0 };
+    },
+    stagger: function(i, o) { return ((o && o.baseDelay) || 0.06) + i * ((o && o.step) || 0.065); },
+    beatTimings: function() { return { kicker: 0, headline: 0.05, visual: 0.11, accent: 0.2, secondary: function(i) { return 0.24 + i * 0.055; } }; }
+  };
+}
+
+function resolveSafeZone(p, vw, vh) {
+  const isLandscape = vw > vh * 1.18;
+  const isSquare = Math.abs(vw - vh) <= Math.max(vw, vh) * 0.15;
+  const defaultBottom = isSquare ? 20 : (isLandscape ? 21 : 22);
+  const sz = p.__safe_zone || {};
+  return {
+    top_pct: sz.top_pct != null ? Number(sz.top_pct) : 6,
+    bottom_pct: sz.bottom_pct != null ? Number(sz.bottom_pct) : defaultBottom,
+    left_pct: sz.left_pct != null ? Number(sz.left_pct) : 6,
+    right_pct: sz.right_pct != null ? Number(sz.right_pct) : 6
+  };
+}
+
+function drawPath(el, progress) {
+  const len = el.getTotalLength();
+  el.style.strokeDasharray = String(len);
+  el.style.strokeDashoffset = String(len * (1 - Math.max(0, Math.min(1, progress))));
+}
+
+function clamp(v, lo, hi) {
+  return Math.max(lo, Math.min(hi, v));
+}
+
+window.renderFrame = function(frameIndex, timeSec, props, seed) {
+  const KM = getMotion();
+  const p = props || {};
+  const timings = KM.beatTimings(p);
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const isLandscape = vw > vh * 1.18;
+  const isSquare = Math.abs(vw - vh) <= Math.max(vw, vh) * 0.15;
+  const minDim = Math.min(vw, vh);
+  const sz = resolveSafeZone(p, vw, vh);
+  const captionSafeTop = vh * (1 - sz.bottom_pct / 100);
+  const safeTopPx = vh * (sz.top_pct / 100);
+
+  const layout = document.getElementById('layout');
+  layout.classList.toggle('landscape', isLandscape);
+  layout.classList.toggle('square', isSquare && !isLandscape);
+
+  // Reserve bottom caption safe zone explicitly in layout padding
+  const padTop = isSquare ? Math.max(safeTopPx * 0.72, vh * 0.044) : Math.max(safeTopPx, vh * 0.065);
+  const padBottom = Math.max(vh - captionSafeTop + 26, vh * (sz.bottom_pct / 100 + 0.025));
+  const padX = Math.max(vw * 0.075, vw * (sz.left_pct / 100));
+  layout.style.padding = `${padTop.toFixed(1)}px ${padX.toFixed(1)}px ${padBottom.toFixed(1)}px`;
+  if (!isLandscape) {
+    layout.style.gap = (isSquare ? Math.round(vh * 0.062) : Math.round(vh * 0.048)) + 'px';
+  }
+
+  const accentColor = p.accent_color || '#DC4A2D';
+  document.getElementById('eyebrow-dot').style.background = accentColor;
+  document.getElementById('accent').style.color = accentColor;
+  document.getElementById('card-label').style.color = accentColor;
+  document.getElementById('underline').setAttribute('stroke', accentColor);
+  document.getElementById('ring').setAttribute('stroke', accentColor);
+
+  const kickerEl = document.getElementById('kicker');
+  const eyebrow = document.getElementById('eyebrow');
+  kickerEl.textContent = p.kicker || 'NOTEBOARD';
+  kickerEl.style.fontSize = Math.max(14, Math.round(minDim * (isSquare ? 0.017 : 0.02))) + 'px';
+  const kRise = KM.maskedRise(timeSec, { delay: timings.kicker, direction: 'up', distancePx: 18, preset: 'editorial', overshootPad: 14 });
+  eyebrow.style.clipPath = kRise.clipPath;
+  eyebrow.style.transform = kRise.transform;
+
+  // Word-by-word maskedRise headline with spring stagger
+  const lead = String(p.lead || 'Explain ideas');
+  const leadEl = document.getElementById('lead-words');
+  const leadWords = lead.split(/\s+/).filter(Boolean);
+  const titleSize = Math.max(40, Math.round(minDim * (isLandscape ? 0.092 : (isSquare ? 0.072 : 0.086))));
+  document.getElementById('title').style.fontSize = titleSize + 'px';
+
+  // Rebuild word spans only when lead text changes
+  if (leadEl.dataset.sig !== lead) {
+    leadEl.dataset.sig = lead;
+    leadEl.innerHTML = '';
+    leadWords.forEach((w) => {
+      const sp = document.createElement('span');
+      sp.className = 'word';
+      sp.textContent = w;
+      leadEl.appendChild(sp);
+    });
+  }
+  const wordSpans = leadEl.children;
+  for (let i = 0; i < wordSpans.length; i++) {
+    const wDelay = KM.stagger(i, { baseDelay: timings.headline, step: 0.06, curve: 'ease_out' });
+    const wRise = KM.maskedRise(timeSec, { delay: wDelay, direction: 'up', distancePx: 26, preset: 'editorial', overshootPad: 16 });
+    wordSpans[i].style.clipPath = wRise.clipPath;
+    wordSpans[i].style.transform = wRise.transform;
+    wordSpans[i].style.opacity = wRise.progress > 0.01 ? '1' : '0';
+  }
+
+  const accentEl = document.getElementById('accent');
+  accentEl.textContent = String(p.accent_word || 'clearly');
+  const accentDelay = KM.stagger(leadWords.length, { baseDelay: timings.headline, step: 0.06, curve: 'ease_out' });
+  const accentRise = KM.maskedRise(timeSec, { delay: accentDelay, direction: 'up', distancePx: 24, preset: 'editorial', overshootPad: 18 });
+  const accentWrap = document.getElementById('accent-wrap');
+  accentWrap.style.clipPath = accentRise.clipPath;
+  accentWrap.style.transform = accentRise.transform;
+  accentWrap.style.opacity = accentRise.progress > 0.01 ? '1' : '0';
+
+  const hlProg = clamp(KM.springState(timeSec - (timings.accent + 0.06), { preset: 'editorial' }).value, 0, 1.08);
+  document.getElementById('accent-hl').style.transform = `scaleX(${hlProg.toFixed(3)})`;
+
+  // Editorial card content (prop-driven, compact on 1:1 to guarantee breathing room)
+  const card = document.getElementById('card');
+  const cardPad = Math.round(minDim * (isSquare ? 0.028 : 0.038));
+  card.style.maxWidth = isSquare ? '780px' : '820px';
+  card.style.padding = `${cardPad}px ${Math.round(cardPad * (isSquare ? 1.50 : 1.25))}px`;
+
+  const lblEl = document.getElementById('card-label');
+  lblEl.textContent = p.card_label || 'KEY TAKEAWAY';
+  lblEl.style.fontSize = Math.max(12, Math.round(minDim * (isSquare ? 0.015 : 0.017))) + 'px';
+
+  const statEl = document.getElementById('card-stat');
+  if (p.card_stat) {
+    statEl.style.display = 'block';
+    statEl.textContent = String(p.card_stat);
+    statEl.style.fontSize = Math.max(40, Math.round(minDim * (isSquare ? 0.070 : 0.088))) + 'px';
+  } else {
+    statEl.style.display = 'none';
+  }
+
+  const cardTextEl = document.getElementById('card-text');
+  cardTextEl.textContent = String(p.card_text || 'One frame, one crisp idea, zero clutter.');
+  cardTextEl.style.fontSize = Math.max(20, Math.round(minDim * (isSquare ? 0.026 : 0.031))) + 'px';
+
+  const bodyEl = document.getElementById('body-lines');
+  const lines = Array.isArray(p.body_lines) ? p.body_lines : [];
+  const linesSig = JSON.stringify(lines) + '|' + accentColor;
+  if (bodyEl.dataset.sig !== linesSig) {
+    bodyEl.dataset.sig = linesSig;
+    bodyEl.innerHTML = '';
+    lines.forEach((txt) => {
+      const row = document.createElement('div');
+      row.className = 'bullet';
+      const dot = document.createElement('span');
+      dot.className = 'bullet-mark';
+      dot.style.background = accentColor;
+      const span = document.createElement('span');
+      span.textContent = String(txt);
+      row.appendChild(dot);
+      row.appendChild(span);
+      bodyEl.appendChild(row);
+    });
+  }
+  const bulletRows = bodyEl.children;
+  for (let idx = 0; idx < bulletRows.length; idx++) {
+    bulletRows[idx].style.fontSize = Math.max(15, Math.round(minDim * (isSquare ? 0.0185 : 0.021))) + 'px';
+    const bDelay = timings.secondary(idx + 1);
+    const bRise = KM.maskedRise(timeSec, { delay: bDelay, direction: 'left', distancePx: 18, preset: 'editorial', overshootPad: 12 });
+    bulletRows[idx].style.clipPath = bRise.clipPath;
+    bulletRows[idx].style.transform = bRise.transform;
+    bulletRows[idx].style.opacity = bRise.progress > 0.01 ? '1' : '0';
+  }
+
+  // Card, tape, and pushpin spring entrances
+  const dur = Number(p.duration_s || 3.0);
+  const exitT = clamp((dur - timeSec) / 0.25, 0, 1);
+  const cardSpring = KM.springState(timeSec - timings.visual, { preset: 'gentle' }).value;
+  const cardVis = clamp(cardSpring, 0, 1);
+  const tiltBase = -1.6 + Math.sin(timeSec * 0.9 + (seed % 7)) * 0.4;
+  const tilt = tiltBase + (1 - cardSpring) * -3.5;
+  card.style.opacity = String(clamp(cardVis * 1.4, 0, 1) * clamp(exitT * 1.5, 0, 1));
+  card.style.transform = `rotate(${tilt.toFixed(2)}deg) translate3d(0px, ${((1 - cardSpring) * 24).toFixed(1)}px, 0px) scale(${(0.95 + 0.05 * cardSpring).toFixed(4)})`;
+
+  const tape = document.getElementById('tape');
+  const tapeP = KM.springState(timeSec - (timings.visual + 0.14), { preset: 'snappy' }).value;
+  tape.style.opacity = String(clamp(tapeP * 1.3, 0, 1));
+  tape.style.transform = `translateX(-50%) rotate(${(-2.5 + (1 - tapeP) * 6).toFixed(2)}deg) scale(${(0.8 + 0.2 * tapeP).toFixed(3)})`;
+
+  const pin = document.getElementById('pin');
+  const pinSnap = KM.anticipateSnap(timeSec, { delay: timings.visual + 0.22, dipDuration: 0.05, dipAmount: 0.12, preset: 'bouncy' });
+  const pinScale = Math.max(0, 0.2 + 0.8 * pinSnap.value);
+  pin.style.opacity = String(clamp(pinSnap.phase === 'idle' ? 0 : 1, 0, 1));
+  pin.style.transform = `scale(${pinScale.toFixed(3)})`;
+
+  // Dynamic viewport-matched SVG marks with STRICT top & bottom safe-zone clamping
+  const svg = document.getElementById('svg-marks');
+  svg.setAttribute('viewBox', `0 0 ${vw} ${vh}`);
+  const headerCol = document.getElementById('header-col');
+  const hRect = headerCol.getBoundingClientRect();
+  const aRect = accentWrap.getBoundingClientRect();
+  const cRect = card.getBoundingClientRect();
+
+  // Keep underline strictly beneath accent word and above ring top
+  const ulPath = document.getElementById('underline');
+  const ulY = aRect.bottom + 3;
+  ulPath.setAttribute('d', `M ${(aRect.left - 4).toFixed(1)} ${ulY.toFixed(1)} Q ${((aRect.left + aRect.right) / 2).toFixed(1)} ${(ulY + 6).toFixed(1)} ${(aRect.right + 6).toFixed(1)} ${(ulY - 2).toFixed(1)}`);
+  const ulProg = KM.springState(timeSec - (timings.accent + 0.10), { preset: 'editorial' }).value;
+  drawPath(ulPath, ulProg);
+
+  // SMOOTH ELLIPSE RING (no per-point clamping, zero pinched corners):
+  // 1) Reserve strict vertical bounds: top >= headerBottom + pad, bottom <= captionSafeTop - 12
+  const ringPath = document.getElementById('ring');
+  const strokeHalf = 4.0;
+  const headerBottom = isLandscape ? safeTopPx : Math.max(hRect.bottom, ulY + 8);
+  const ringMinTop = headerBottom + (isLandscape ? 8 : 14) + strokeHalf;
+  const ringMaxBottom = captionSafeTop - 12 - strokeHalf;
+  const availH = Math.max(40, ringMaxBottom - ringMinTop);
+
+  // 2) Compute safe cy and ry FIRST so the full smooth oval stays strictly inside [ringMinTop, ringMaxBottom]
+  const rotRad = (tiltBase * Math.PI) / 180 * 0.45; // subtle organic lean matching the card
+  const cosR = Math.cos(rotRad);
+  const sinR = Math.sin(rotRad);
+  const padRingY = isSquare ? 26 : 28;
+  const maxAllowedRx = (vw / 2) - strokeHalf - 16;
+
+  // Estimate vertical headroom needed for slight ellipse tilt
+  const estRx = Math.min(maxAllowedRx, cRect.width * 0.56);
+  const tiltPadY = Math.abs(estRx * sinR) + 4;
+  const maxSafeRy = Math.max(18, (availH / 2) - tiltPadY);
+  const targetRy = cRect.height / 2 + padRingY;
+  const ry = Math.min(targetRy, maxSafeRy);
+
+  const rawCy = cRect.top + cRect.height / 2;
+  const minCy = ringMinTop + ry + tiltPadY;
+  const maxCy = ringMaxBottom - ry - tiltPadY;
+  const cy = minCy <= maxCy ? clamp(rawCy, minCy, maxCy) : (ringMinTop + ringMaxBottom) / 2;
+
+  // 3) Compute smooth rx wide enough to wrap cleanly OUTSIDE the card text & bullets (especially left bottom)
+  const cx = clamp(cRect.left + cRect.width / 2, strokeHalf + 24, vw - strokeHalf - 24);
+  let rx = cRect.width * 0.5 + (isSquare ? 40 : 44);
+  const textMarginX = isSquare ? 28 : 30;
+  const clearEls = [cardTextEl, bodyEl, lblEl];
+  for (const el of clearEls) {
+    if (!el || el.style.display === 'none') continue;
+    const r = el.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) continue;
+    const dx = Math.max(Math.abs(cx - r.left), Math.abs(r.right - cx)) + textMarginX;
+    const dy = Math.max(Math.abs(r.bottom - cy), Math.abs(cy - r.top));
+    const ratio = Math.min(0.86, dy / Math.max(1, ry));
+    const denom = Math.sqrt(Math.max(0.2, 1 - ratio * ratio));
+    rx = Math.max(rx, dx / denom);
+  }
+  rx = Math.min(rx, maxAllowedRx);
+
+  // Re-verify vertical bound with final rx so tilt never violates [ringMinTop, ringMaxBottom]
+  const finalRy = Math.min(ry, Math.max(18, (availH / 2) - (Math.abs(rx * sinR) + 2)));
+  const finalMinCy = ringMinTop + finalRy + Math.abs(rx * sinR) + 2;
+  const finalMaxCy = ringMaxBottom - finalRy - Math.abs(rx * sinR) - 2;
+  const finalCy = finalMinCy <= finalMaxCy ? clamp(cy, finalMinCy, finalMaxCy) : (ringMinTop + ringMaxBottom) / 2;
+
+  // 4) Construct C1-smooth 4-arc cubic Bezier ellipse (exact kappa = 0.55228475)
+  const kappa = 0.55228475;
+  const kx = rx * kappa;
+  const ky = finalRy * kappa;
+  const pt = (lx, ly) => {
+    const x = cx + lx * cosR - ly * sinR;
+    const y = finalCy + lx * sinR + ly * cosR;
+    return `${x.toFixed(1)} ${y.toFixed(1)}`;
+  };
+  const ringD = `M ${pt(0, -finalRy)} `
+    + `C ${pt(kx, -finalRy)}, ${pt(rx, -ky)}, ${pt(rx, 0)} `
+    + `C ${pt(rx, ky)}, ${pt(kx, finalRy)}, ${pt(0, finalRy)} `
+    + `C ${pt(-kx, finalRy)}, ${pt(-rx, ky)}, ${pt(-rx, 0)} `
+    + `C ${pt(-rx, -ky)}, ${pt(-kx, -finalRy)}, ${pt(0, -finalRy)}`;
+  ringPath.setAttribute('d', ringD);
+  const ringProg = KM.springState(timeSec - (timings.accent + 0.26), { preset: 'gentle' }).value;
+  drawPath(ringPath, ringProg);
+
+  const arrowPath = document.getElementById('arrow');
+  if (!isLandscape) {
+    const ax1 = clamp(aRect.left + aRect.width * 0.55, 24, vw - 24);
+    const ay1 = ulY + 10;
+    const ax2 = Math.min(cRect.right - 60, ax1 + 24);
+    const ay2 = Math.min(cRect.top - 10, finalCy + finalRy);
+    const ad = `M ${ax1.toFixed(1)} ${ay1.toFixed(1)} Q ${(ax1 + 26).toFixed(1)} ${((ay1 + ay2) / 2).toFixed(1)} ${ax2.toFixed(1)} ${ay2.toFixed(1)} `
+      + `M ${(ax2 - 10).toFixed(1)} ${(ay2 - 8).toFixed(1)} L ${ax2.toFixed(1)} ${ay2.toFixed(1)} L ${(ax2 + 9).toFixed(1)} ${(ay2 - 9).toFixed(1)}`;
+    arrowPath.setAttribute('d', ad);
+    arrowPath.style.display = ay2 > ay1 + 16 ? 'block' : 'none';
+    const arrowProg = KM.springState(timeSec - (timings.accent + 0.18), { preset: 'editorial' }).value;
+    drawPath(arrowPath, arrowProg);
+  } else {
+    arrowPath.style.display = 'none';
+  }
+};
+</script>
+</body>
+</html>

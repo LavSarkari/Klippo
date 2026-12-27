@@ -6,13 +6,13 @@
 
 ## 1. Design Goals & Determinism Rules
 
-1. **Integer milliseconds (`int`) for all timeline times:** Eliminates floating-point drift when cutting, concatenating, and syncing captions/SFX. (When converting to exact frames during render, use `round(ms * fps / 1000)` deterministically.)
+1. **Integer milliseconds (`int`) for all timeline times:** Eliminates floating-point drift when cutting, concatenating, and syncing captions/SFX. (When converting to exact frames during render, use rational `fps_num` / `fps_den` ticks — e.g., `30000/1001` — deterministically.)
 2. **Relative media paths:** All paths inside `media[]` are relative to the project folder (or SHA-256-verified references) — never raw shell commands.
 3. **Seeded randomness:** Every procedural effect (film grain, camera shake, paper jitter) requires an explicit integer `seed` so two renders of the same `timeline.json` produce identical output.
 4. **Non-destructive:** Trimming/cutting updates `src_in_ms` / `src_out_ms` / `tl_start_ms` — source files in `media/` are never modified.
 5. **Validated by Pydantic v2:** Every mutation passes schema + semantic invariant validation before writing atomically to disk.
 6. **Versioned:** Explicit `"schema_version": "1.0"` enables forward migrations without breaking old projects.
-7. **Compact payload discipline:** Keep full word-level transcript arrays in `transcripts/<asset_id>.json` for long recordings (referencing compact caption blocks or word IDs inside `timeline.json`) so MCP responses stay well under Antigravity's **1 MiB** `CallToolResult` cap. Use `fps_num` / `fps_den` (e.g., `30000/1001`) at render time to avoid drift on NTSC footage.
+7. **Compact payload discipline:** Keep full word-level transcript arrays in `transcripts/<asset_id>.json` for long recordings (storing only compact per-caption-block slices or word IDs inside `timeline.json`) so MCP responses stay well under Antigravity's **1 MiB** `CallToolResult` cap. Use `fps_num` / `fps_den` (e.g., `30000/1001`) at render time to avoid drift on NTSC footage.
 
 ---
 
@@ -222,6 +222,8 @@ Tracks are composited by ascending `z_index` (deterministic):
 8. `path` / `lut_path` / `matte_path` must not escape the project root or contain executable commands.
 9. `words[]` inside a caption block must be strictly non-decreasing in timestamp order.
 10. Every `template_id` referenced in a `graphics` clip must resolve to a registered built-in or user-installed template manifest (never arbitrary inline HTML unless explicitly opted into sandboxed developer mode).
+
+> **Implementation Notes:** Writes acquire an advisory `.timeline.lock` before atomic replacement. `klippo_timeline_apply_ops` supports **14 ops**: `add_clip`, `trim_clip`, `cut_ranges` (with linked-track rippling across audio/graphics/captions), `add_caption_block`, `clear_captions`, `add_audio_clip`, `add_graphics_clip`, `add_broll_clip`, `remove_clip`, `set_color_grade`, `set_camera_move`, `set_transition`, `set_style`, and `set_canvas`. The compositor supports separate behind-subject (`z_index < 20`) and foreground (`z_index >= 20`) graphics tracks with matte trim/sync and PNG-sequence framerate inference.
 
 ---
 

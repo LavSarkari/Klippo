@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: transparent; }
+  #stage { position: relative; width: 100%; height: 100%; overflow: hidden; }
+  #panel {
+    position: absolute; left: 50%; top: 52%;
+    border-radius: 28px;
+    overflow: hidden;
+    background: linear-gradient(160deg, rgba(255,255,255,0.12) 0%, rgba(15,18,26,0.92) 32%, rgba(9,11,17,0.96) 100%);
+    border: 1.5px solid rgba(255, 255, 255, 0.2);
+    box-shadow:
+      0 30px 76px rgba(0, 0, 0, 0.62),
+      inset 0 1.5px 0 rgba(255, 255, 255, 0.34);
+    font-family: "Inter", "Liberation Sans", "DejaVu Sans", sans-serif;
+    color: #F8FAFC;
+  }
+  #noise {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    opacity: 0.055; pointer-events: none; mix-blend-mode: overlay;
+  }
+  #top-bar { position: absolute; left: 0; right: 0; top: 0; height: 4px; }
+  .inner { position: relative; z-index: 2; }
+  .header-row {
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 18px;
+  }
+  .header-copy { flex: 1; min-width: 0; }
+  .hero-stats {
+    display: flex; flex-direction: column; align-items: flex-end; gap: 8px; flex-shrink: 0;
+  }
+  .hero-counter {
+    font-weight: 900; letter-spacing: -0.03em; line-height: 0.94;
+    font-variant-numeric: tabular-nums; white-space: nowrap;
+  }
+  .delta-badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 6px 14px; border-radius: 999px;
+    font-weight: 800; letter-spacing: 0.04em; white-space: nowrap;
+  }
+  .kicker {
+    font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .heading {
+    font-weight: 800; letter-spacing: -0.025em; line-height: 1.1; color: #FFFFFF;
+  }
+  .subtitle {
+    color: rgba(241, 245, 249, 0.68); font-weight: 500; margin-top: 6px;
+  }
+  .plot-wrap {
+    position: relative; width: 100%; margin-top: 26px;
+  }
+  .gridlines {
+    position: absolute; inset: 0 0 36px 0;
+    display: flex; flex-direction: column; justify-content: space-between;
+    pointer-events: none;
+  }
+  .grid-row {
+    width: 100%; display: flex; align-items: center; gap: 10px;
+  }
+  .grid-lbl {
+    width: 52px; text-align: right; color: rgba(241, 245, 249, 0.44);
+    font-weight: 600; font-variant-numeric: tabular-nums; flex-shrink: 0;
+  }
+  .grid-line {
+    flex: 1; height: 1px;
+    border-top: 1px dashed rgba(255, 255, 255, 0.14);
+  }
+  .bars {
+    position: relative; z-index: 2;
+    display: flex; align-items: flex-end; gap: 18px;
+    padding-left: 62px; padding-right: 6px;
+    height: 100%;
+  }
+  .col {
+    flex: 1; height: 100%;
+    display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
+    min-width: 0;
+  }
+  .val {
+    font-weight: 800; margin-bottom: 8px;
+    font-variant-numeric: tabular-nums; white-space: nowrap;
+  }
+  .bar-slot {
+    width: 100%; flex: 1;
+    display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
+    overflow: hidden;
+  }
+  .bar {
+    width: 82%; max-width: 112px;
+    border-radius: 12px 12px 4px 4px;
+    min-height: 4px;
+    position: relative;
+    transform-origin: center bottom;
+  }
+  .lbl {
+    height: 36px; display: flex; align-items: center; justify-content: center;
+    font-weight: 600; color: rgba(241, 245, 249, 0.72);
+    white-space: nowrap; letter-spacing: 0.02em;
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="panel">
+    <svg id="noise" xmlns="http://www.w3.org/2000/svg">
+      <filter id="grain"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" stitchTiles="stitch"/></filter>
+      <rect width="100%" height="100%" filter="url(#grain)"/>
+    </svg>
+    <div id="top-bar"></div>
+    <div class="inner" id="inner">
+      <div class="header-row">
+        <div class="header-copy">
+          <div class="kicker" id="kicker">METRICS</div>
+          <div class="heading" id="heading">Growth</div>
+          <div class="subtitle" id="subtitle"></div>
+        </div>
+        <div class="hero-stats" id="hero-stats">
+          <div class="hero-counter" id="hero-counter"></div>
+          <div class="delta-badge" id="delta-badge"></div>
+        </div>
+      </div>
+      <div class="plot-wrap" id="plot-wrap">
+        <div class="gridlines" id="gridlines"></div>
+        <div class="bars" id="bars"></div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+function getMotion() {
+  if (window.KlippoMotion) return window.KlippoMotion;
+  return {
+    springState: function(t, o) {
+      const p = Math.min(1, Math.max(0, t / 0.42));
+      const e = 1 - Math.pow(1 - p, 3);
+      return { value: e, velocity: 0 };
+    },
+    anticipateSnap: function(t, o) {
+      const d = (o && o.delay) || 0;
+      const p = Math.min(1, Math.max(0, (t - d) / 0.34));
+      return { value: 1 - Math.pow(1 - p, 3), velocity: 0, phase: p >= 1 ? 'done' : 'snap' };
+    },
+    maskedRise: function(t, o) {
+      const d = (o && o.delay) || 0;
+      const dist = (o && o.distancePx) || 24;
+      const p = Math.min(1, Math.max(0, (t - d) / 0.36));
+      const e = 1 - Math.pow(1 - p, 3);
+      return { clipPath: 'inset(0% -12% -12% -12%)', transform: 'translate3d(0px,' + ((1 - e) * dist).toFixed(2) + 'px,0px)', progress: e, velocity: 0 };
+    },
+    stagger: function(i, o) { return ((o && o.baseDelay) || 0.06) + i * ((o && o.step) || 0.065); },
+    beatTimings: function() { return { kicker: 0, headline: 0.05, visual: 0.11, accent: 0.2, secondary: function(i) { return 0.24 + i * 0.045; } }; }
+  };
+}
+function resolveSafeZone(p, vw, vh) {
+  const isLandscape = vw > vh * 1.18;
+  const isSquare = Math.abs(vw - vh) <= Math.max(vw, vh) * 0.15;
+  const defaultBottom = isSquare ? 20 : (isLandscape ? 21 : 22);
+  const sz = p.__safe_zone || {};
+  return {
+    top_pct: sz.top_pct != null ? Number(sz.top_pct) : 6,
+    bottom_pct: sz.bottom_pct != null ? Number(sz.bottom_pct) : defaultBottom,
+    left_pct: sz.left_pct != null ? Number(sz.left_pct) : 6,
+    right_pct: sz.right_pct != null ? Number(sz.right_pct) : 6
+  };
+}
+function hexToRgb(hex) {
+  const clean = String(hex || '#F59E0B').replace('#', '');
+  const full = clean.length === 3 ? clean.split('').map(c => c + c).join('') : clean.padEnd(6, '0').slice(0, 6);
+  const n = parseInt(full, 16);
+  return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+}
+function luminance(hex) {
+  const { r, g, b } = hexToRgb(hex);
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+}
+function formatVal(num, prefix, suffix, decimals) {
+  const formatted = decimals > 0 ? num.toFixed(decimals) : String(Math.round(num));
+  return `${prefix}${formatted}${suffix}`;
+}
+function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+// Persistent DOM cache so bar nodes are NOT recreated every frame
+let lastGridSig = '';
+let lastBarsSig = '';
+let gridLabelRefs = [];
+let barNodeRefs = [];
+
+window.renderFrame = function(frameIndex, timeSec, props, seed) {
+  const KM = getMotion();
+  const p = props || {};
+  const timings = KM.beatTimings(p);
+  const panel = document.getElementById('panel');
+  const inner = document.getElementById('inner');
+  const accent = p.accent || '#F59E0B';
+  const prefix = p.prefix != null ? String(p.prefix) : '';
+  const suffix = p.suffix != null ? String(p.suffix) : '';
+  const decimals = p.decimals != null ? Number(p.decimals) : 0;
+  const dur = Number(p.duration_s || 2.8);
+
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const isLandscape = vw > vh * 1.15;
+  const minDim = Math.min(vw, vh);
+  const sz = resolveSafeZone(p, vw, vh);
+  const safeTopPx = vh * (sz.top_pct / 100);
+  const captionSafeTop = vh * (1 - sz.bottom_pct / 100);
+
+  const panelW = isLandscape ? Math.min(vw * 0.62, 1060) : Math.min(vw * 0.88, 940);
+  const plotH = isLandscape ? Math.round(vh * 0.34) : Math.round(minDim * 0.32);
+  const padY = Math.round(minDim * 0.032);
+  const padX = Math.round(minDim * 0.038);
+
+  panel.style.width = panelW + 'px';
+  inner.style.padding = `${padY}px ${padX}px`;
+  document.getElementById('top-bar').style.background = `linear-gradient(90deg, ${accent}, transparent 80%)`;
+
+  const kickerEl = document.getElementById('kicker');
+  kickerEl.textContent = p.kicker || 'PERFORMANCE';
+  kickerEl.style.color = accent;
+  kickerEl.style.fontSize = Math.max(14, Math.round(minDim * 0.018)) + 'px';
+  const kRise = KM.maskedRise(timeSec, { delay: timings.kicker, direction: 'up', distancePx: 16, preset: 'editorial', overshootPad: 12 });
+  kickerEl.style.clipPath = kRise.clipPath;
+  kickerEl.style.transform = kRise.transform;
+
+  const headingEl = document.getElementById('heading');
+  headingEl.textContent = p.title || 'Quarterly Growth';
+  headingEl.style.fontSize = Math.max(26, Math.round(minDim * 0.040)) + 'px';
+  const hRise = KM.maskedRise(timeSec, { delay: timings.headline, direction: 'up', distancePx: 22, preset: 'editorial', overshootPad: 14 });
+  headingEl.style.clipPath = hRise.clipPath;
+  headingEl.style.transform = hRise.transform;
+
+  const subEl = document.getElementById('subtitle');
+  subEl.textContent = p.subtitle || '';
+  subEl.style.display = subEl.textContent ? 'block' : 'none';
+  subEl.style.fontSize = Math.max(15, Math.round(minDim * 0.02)) + 'px';
+
+  const items = Array.isArray(p.items) && p.items.length > 0 ? p.items : [
+    { label: 'Q1', value: 28 },
+    { label: 'Q2', value: 52 },
+    { label: 'Q3', value: 78 },
+    { label: 'Q4', value: 100 },
+  ];
+  const highlightIdx = p.highlight_index != null ? Number(p.highlight_index) : items.length - 1;
+  const maxRaw = Math.max(1, ...items.map(i => Math.abs(Number(i.value) || 0)));
+  const maxVal = maxRaw * 1.15;
+
+  // Rolling spring hero counter + optional pill delta badge
+  const heroCounter = document.getElementById('hero-counter');
+  const heroTarget = p.hero_value != null ? Number(p.hero_value) : Number((items[clamp(highlightIdx, 0, items.length - 1)] || {}).value || 0);
+  const heroPrefix = p.hero_prefix != null ? String(p.hero_prefix) : prefix;
+  const heroSuffix = p.hero_suffix != null ? String(p.hero_suffix) : suffix;
+  const heroCountP = clamp(KM.springState(timeSec - timings.visual, { preset: 'editorial' }).value, 0, 1.05);
+  heroCounter.style.color = accent;
+  heroCounter.style.fontSize = Math.max(30, Math.round(minDim * 0.052)) + 'px';
+  heroCounter.style.textShadow = `0 0 24px ${accent}55`;
+  heroCounter.textContent = Number.isFinite(heroTarget)
+    ? formatVal(heroTarget * heroCountP, heroPrefix, heroSuffix, p.hero_decimals != null ? Number(p.hero_decimals) : decimals)
+    : `${heroPrefix}${p.hero_value}${heroSuffix}`;
+
+  const deltaBadge = document.getElementById('delta-badge');
+  const deltaText = p.delta_badge || p.delta || '';
+  if (deltaText) {
+    deltaBadge.style.display = 'inline-flex';
+    deltaBadge.textContent = String(deltaText);
+    deltaBadge.style.background = accent;
+    deltaBadge.style.color = luminance(accent) > 0.58 ? '#0B0D12' : '#FFFFFF';
+    deltaBadge.style.fontSize = Math.max(12, Math.round(minDim * 0.016)) + 'px';
+    deltaBadge.style.boxShadow = `0 0 18px ${accent}55`;
+    const dSnap = KM.anticipateSnap(timeSec, { delay: timings.accent + 0.08, dipDuration: 0.055, dipAmount: 0.09, preset: 'snappy' });
+    deltaBadge.style.opacity = String(dSnap.phase === 'idle' ? 0 : clamp(dSnap.value * 1.4, 0, 1));
+    deltaBadge.style.transform = `scale(${Math.max(0.2, dSnap.value).toFixed(4)})`;
+  } else {
+    deltaBadge.style.display = 'none';
+  }
+
+  const plotWrap = document.getElementById('plot-wrap');
+  plotWrap.style.height = (plotH + 36) + 'px';
+
+  // Build gridlines ONCE per signature
+  const ticks = [1.0, 0.66, 0.33, 0.0];
+  const tickFont = Math.max(12, Math.round(minDim * 0.015));
+  const gridSig = `${prefix}|${suffix}|${maxRaw}|${tickFont}`;
+  if (lastGridSig !== gridSig) {
+    lastGridSig = gridSig;
+    const glEl = document.getElementById('gridlines');
+    glEl.innerHTML = '';
+    gridLabelRefs = [];
+    ticks.forEach(frac => {
+      const row = document.createElement('div');
+      row.className = 'grid-row';
+      const lbl = document.createElement('div');
+      lbl.className = 'grid-lbl';
+      lbl.style.fontSize = tickFont + 'px';
+      lbl.textContent = formatVal(maxRaw * frac, prefix, suffix, 0);
+      const line = document.createElement('div');
+      line.className = 'grid-line';
+      row.appendChild(lbl);
+      row.appendChild(line);
+      glEl.appendChild(row);
+      gridLabelRefs.push(lbl);
+    });
+  }
+
+  // Build bar DOM ONCE per prop signature (no innerHTML wipe per frame!)
+  const { r, g, b } = hexToRgb(accent);
+  const barsSig = JSON.stringify({
+    labels: items.map(it => it.label || ''),
+    values: items.map(it => Number(it.value) || 0),
+    highlightIdx,
+    accent
+  });
+  const barsEl = document.getElementById('bars');
+  if (lastBarsSig !== barsSig) {
+    lastBarsSig = barsSig;
+    barsEl.innerHTML = '';
+    barNodeRefs = items.map((it, idx) => {
+      const col = document.createElement('div');
+      col.className = 'col';
+
+      const v = document.createElement('div');
+      v.className = 'val';
+
+      const slot = document.createElement('div');
+      slot.className = 'bar-slot';
+
+      const bar = document.createElement('div');
+      bar.className = 'bar';
+      if (idx === highlightIdx) {
+        bar.style.background = `linear-gradient(180deg, rgba(${r},${g},${b},1) 0%, rgba(${Math.round(r*0.72)},${Math.round(g*0.72)},${Math.round(b*0.72)},0.92) 100%)`;
+        bar.style.boxShadow = `0 0 28px rgba(${r},${g},${b},0.48), inset 0 1px 0 rgba(255,255,255,0.45)`;
+      } else {
+        bar.style.background = 'linear-gradient(180deg, rgba(241,245,249,0.34) 0%, rgba(148,163,184,0.16) 100%)';
+        bar.style.border = '1px solid rgba(255,255,255,0.12)';
+      }
+
+      const l = document.createElement('div');
+      l.className = 'lbl';
+      l.textContent = it.label || '';
+
+      slot.appendChild(v);
+      slot.appendChild(bar);
+      col.appendChild(slot);
+      col.appendChild(l);
+      barsEl.appendChild(col);
+      return { col, v, bar, l, slot };
+    });
+  }
+
+  // Update existing bar DOM nodes in place with bouncy staggered springs + baseline clip reveal
+  const valFont = Math.max(16, Math.round(minDim * 0.024));
+  const lblFont = Math.max(14, Math.round(minDim * 0.02));
+  items.forEach((it, idx) => {
+    const refs = barNodeRefs[idx];
+    if (!refs) return;
+    const delay = KM.stagger(idx, { baseDelay: timings.visual + 0.04, step: 0.065 });
+    const barSpring = KM.springState(timeSec - delay, { preset: 'bouncy' }).value;
+    const numSpring = clamp(KM.springState(timeSec - delay, { preset: 'editorial' }).value, 0, 1.04);
+    const valNum = Math.abs(Number(it.value) || 0);
+    const breathe = (idx === highlightIdx && timeSec > delay + 0.65)
+      ? (1 + 0.016 * Math.sin(timeSec * 3.0 + (seed % 5)))
+      : 1;
+
+    refs.v.style.fontSize = valFont + 'px';
+    refs.v.style.color = idx === highlightIdx ? accent : 'rgba(241,245,249,0.88)';
+    refs.v.style.opacity = String(clamp(numSpring * 1.8, 0, 1));
+    refs.v.textContent = formatVal((Number(it.value) || 0) * numSpring, prefix, suffix, decimals);
+
+    const pct = clamp((valNum / maxVal) * 100 * Math.max(0, barSpring) * breathe, 2, 92);
+    const clipTop = clamp((1 - Math.max(0, barSpring)) * 100, 0, 100);
+    refs.bar.style.height = pct.toFixed(2) + '%';
+    refs.bar.style.clipPath = `inset(${clipTop.toFixed(2)}% -8% 0% -8%)`;
+
+    refs.l.style.fontSize = lblFont + 'px';
+    refs.l.style.color = idx === highlightIdx ? '#FFFFFF' : 'rgba(241,245,249,0.72)';
+  });
+
+  // Panel spring entry + safe-zone vertical clamping
+  const enterSpring = KM.springState(timeSec, { preset: 'heavy' }).value;
+  const exitT = clamp((dur - timeSec) / 0.24, 0, 1);
+  panel.style.opacity = String(clamp(enterSpring * 1.8, 0, 1) * clamp(exitT * 1.5, 0, 1));
+  panel.style.top = (p.y_pct != null ? Number(p.y_pct) : 48) + '%';
+  panel.style.transform = `translate(-50%, -50%) translate3d(0px, ${((1 - enterSpring) * 28).toFixed(1)}px, 0px) scale(${(0.94 + 0.06 * enterSpring).toFixed(4)})`;
+
+  // Clamp final vertical position inside safe zone so chart never overlaps captions
+  const pRect = panel.getBoundingClientRect();
+  let adjustY = 0;
+  if (pRect.bottom > captionSafeTop - 12) {
+    adjustY = (captionSafeTop - 12) - pRect.bottom;
+  } else if (pRect.top < safeTopPx + 8) {
+    adjustY = (safeTopPx + 8) - pRect.top;
+  }
+  if (adjustY !== 0) {
+    const curTopPx = (Number(panel.style.top.replace('%', '')) / 100) * vh + adjustY;
+    panel.style.top = curTopPx.toFixed(1) + 'px';
+  }
+};
+</script>
+</body>
+</html>

@@ -37,7 +37,7 @@ This document surveys existing open-source tools, MCP servers, rendering framewo
 #### Kurgu (`leodavincs/kurgu`)
 - **URL:** https://github.com/leodavincs/kurgu
 - **Language:** Python (requires Python 3.12 via `uv`, optional Node/Chrome only for HTML code-video units).
-- **License:** **Unverified** from search snippets — must inspect `LICENSE` directly before reusing any code.
+- **License:** **MIT** (`Copyright (c) 2026 leodavincs`) — verified; preserve MIT notice if reusing patterns or code.
 - **Activity:** Active in late 2026 (CI tested against FFmpeg 6.1, 7.1, 8.1; one-line installers using `uv` + static FFmpeg). Relatively small community footprint (~16 stars, 4 forks at time of search).
 - **Architecture:**
   - Single source of truth: `project.json` (canvas size, fps, ordered `layers` array: `video`, `image`, `text`, `color`, `audio`).
@@ -66,7 +66,7 @@ This document surveys existing open-source tools, MCP servers, rendering framewo
 
 #### OpenChatCut (`0xsline/OpenChatCut`)
 - **URL:** https://github.com/0xsline/OpenChatCut
-- **License:** README notes official resources use MIT; verify root repo license. Bundles **Remotion**, which introduces commercial licensing restrictions for >3-person companies.
+- **License:** **AGPL-3.0** (`GNU AFFERO GENERAL PUBLIC LICENSE v3`) — verified; do **not** copy code into Apache-2.0 Klippo. Also bundles **Remotion**, which introduces commercial licensing restrictions for >3-person companies.
 - **Features:** Local-first conversational AI video editor with multi-track timeline, Agent Skills, MCP integration, and Remotion rendering.
 
 #### Other Notable MCP Servers (Brief)
