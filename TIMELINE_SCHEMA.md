@@ -12,6 +12,7 @@
 4. **Non-destructive:** Trimming/cutting updates `src_in_ms` / `src_out_ms` / `tl_start_ms` — source files in `media/` are never modified.
 5. **Validated by Pydantic v2:** Every mutation passes schema + semantic invariant validation before writing atomically to disk.
 6. **Versioned:** Explicit `"schema_version": "1.0"` enables forward migrations without breaking old projects.
+7. **Compact payload discipline:** Keep full word-level transcript arrays in `transcripts/<asset_id>.json` for long recordings (referencing compact caption blocks or word IDs inside `timeline.json`) so MCP responses stay well under Antigravity's **1 MiB** `CallToolResult` cap. Use `fps_num` / `fps_den` (e.g., `30000/1001`) at render time to avoid drift on NTSC footage.
 
 ---
 
@@ -29,6 +30,8 @@
     "width": 1080,
     "height": 1920,
     "fps": 30,
+    "fps_num": 30000,
+    "fps_den": 1000,
     "background_color": "#0D0E12",
     "safe_zone_preset": "reels_shorts_tiktok_v1"
   },

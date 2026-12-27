@@ -29,9 +29,9 @@
 
 ## 3. Explicit Open Questions (To Resolve During Review / Phase 0)
 
-1. **Unverified External Repo Licenses:**
-   - What is the exact license of `leodavincs/kurgu`? (Must verify directly before referencing any code.)
-   - What is the root `LICENSE` of `0xsline/OpenChatCut`?
+1. **External Repo Licenses (Resolved 2026-12-27):**
+   - `leodavincs/kurgu` is verified **MIT** (`Copyright (c) 2026 leodavincs`).
+   - `0xsline/OpenChatCut` is verified **AGPL-3.0** — do **not** copy code into Apache-2.0 Klippo.
 2. **OrionEdits Unknowns:**
    - Exact content of `https://orionedits.com/mcp/` (could not be fetched via browse tool; irrelevant to clean-room implementation, noted for completeness).
 3. **Antigravity Surface Behavior:**

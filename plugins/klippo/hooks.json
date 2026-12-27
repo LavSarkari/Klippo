@@ -4,7 +4,7 @@
     "SessionStart": [
       {
         "type": "command",
-        "command": "printf '%s\\n' '{\"injectSteps\":[{\"systemMessage\":{\"systemMessage\":\"Klippo plugin active: inspect timeline state first, apply non-destructive ops, and run klippo_qa_inspect after rendering.\"}}]}'",
+        "command": "python3 -c \"import json; print(json.dumps({'injectSteps':[{'systemMessage':{'systemMessage':'Klippo plugin active: inspect timeline state first, apply non-destructive ops, and run klippo_qa_inspect after rendering.'}}]}))\"",
         "timeout": 5
       }
     ]

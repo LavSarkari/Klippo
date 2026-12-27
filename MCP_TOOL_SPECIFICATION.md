@@ -40,7 +40,7 @@ Standard error codes: `NOT_FOUND`, `VALIDATION_ERROR`, `PATH_DENIED`, `DEPENDENC
 
 ## 2. Asynchronous Job Lifecycle (For Long Operations)
 
-Because Antigravity's default MCP tool timeout is **180 s**, operations that may exceed ~15 s (`transcribe`, `segment`, `render`, `analyze_reference`) support `async_mode: true` (default for renders) and return:
+Because Antigravity's default MCP tool timeout is **180 s**, operations that may exceed ~15 s (`transcribe`, `segment`, `render`, `analyze_reference`) support `async_mode: true` and return:
 ```json
 {
   "job_id": "job_01j...",
@@ -51,6 +51,7 @@ Because Antigravity's default MCP tool timeout is **180 s**, operations that may
   "artifact_path": null
 }
 ```
+Job manifests are persisted atomically to `<project>/.cache/jobs/<job_id>.json` (with PID, stage, progress, temp output path, and status) so `stdio` server restarts can reconcile or clean up orphaned FFmpeg processes instead of losing job state. For fast Phase 1 draft renders (<15 s), synchronous execution is the simpler default.
 
 ---
 
@@ -234,7 +235,7 @@ Lists locally bundled/user-added CC0 or CC-BY SFX/music assets with mood tags, B
 - **Params:** `kind` (`"sfx" | "music" | "all"`), `mood` (string, optional)
 
 #### `klippo_style_analyze_reference`
-Analyzes 1–5 **user-supplied local reference videos** to extract quantitative editing grammar (`cuts_per_minute`, `avg_shot_ms`, `speech_density`, `caption_word_count_est`, `dominant_palette_hex[]`, `contrast_profile`, `audio_bed_db_est`). Never copies media frames or audio.
+Analyzes 1–5 **user-supplied local reference videos** to extract quantitative editing grammar (`cuts_per_minute`, `avg_shot_ms`, `speech_density`, `dominant_palette_hex[]`, `contrast_profile`, `overall_lufs`). *(Note: burned-in caption word counts and isolated music-bed dB are excluded until optional OCR / source-separation deps are added.)* Never copies media frames or audio.
 - **Params:** `project_dir` (string), `video_paths` (string[]), `save_as_style_id` (string), `async_mode` (bool, default `true`)
 - **Returns:** `style_profile_path` and structured `StyleProfile` summary.
 

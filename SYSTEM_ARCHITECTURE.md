@@ -113,22 +113,25 @@ plugins/klippo/
   "mcpServers": {
     "klippo": {
       "command": "uvx",
-      "args": ["--from", "${PLUGIN_ROOT}/..", "klippo-mcp"],
+      "args": [
+        "--from",
+        "git+https://github.com/LavSarkari/Klippo.git",
+        "klippo-mcp"
+      ],
       "env": {
-        "KLIPPO_DATA_DIR": "${PLUGIN_DATA}",
-        "KLIPPO_NO_TELEMETRY": "1"
+        "PYTHONUNBUFFERED": "1"
       },
       "timeoutSeconds": 300
     }
   }
 }
 ```
-*(Compatibility note: verify `${PLUGIN_ROOT}` / `${PLUGIN_DATA}` variable expansion with `agy plugin validate --strict` during Phase 0; Antigravity docs confirm these variables are supported for MCP App plugins and local stdio configs.)*
+*(Note: `${PLUGIN_ROOT}/..` is avoided because `agy plugin install` may copy only the `plugins/klippo/` subdirectory. Verify live plugin loading locally with `agy plugin validate --strict`.)*
 
 ### 4.3 Hooks (`hooks.json` at plugin root)
 
-- `PreToolUse` / `PostToolUse` (lightweight, optional):
-  - Validate media paths stay within user-allowed roots before destructive/export writes.
+- `SessionStart` / optional `PreToolUse` / `PostToolUse`:
+  - **Important:** Hooks are UX/audit helpers only — **not a security boundary** (standalone MCP clients bypass them). All path sandboxing and validation are enforced inside the Python MCP server itself.
   - Record tool audit trail in `<project>/.klippo/audit.log` without blocking interactive editing.
 
 ### 4.4 Rules (`rules/AGENTS.md`)

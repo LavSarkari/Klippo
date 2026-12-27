@@ -9,12 +9,12 @@ This document surveys existing open-source tools, MCP servers, rendering framewo
 | Project | Repository URL | License | Primary Language | Category | Commercial-Use Safe? | Integration Difficulty |
 |---|---|---|---|---|---|---|
 | **FFmpeg** | https://github.com/FFmpeg/FFmpeg | LGPL-2.1+ (core) / GPL-2.0+ (with `libx264`/`libx265`) | C | Video/audio engine | Yes (see `LICENSE_AUDIT.md` on GPL build separation) | Low (CLI subprocess) |
-| **Kurgu** | https://github.com/leodavincs/kurgu | **Unverified** (check repo `LICENSE` before copying code) | Python | Agent-controlled local video editor + MCP | **Do not vendor until verified** | Medium (architecture reference) |
-| **HyperFrames** | https://github.com/heygen-com/hyperframes | Apache-2.0 | TypeScript / HTML / JS | Agent-native HTML→MP4 motion graphics | Yes | Medium (CLI / pattern reference) |
+| **Kurgu** | https://github.com/leodavincs/kurgu | **MIT** | Python | Agent-controlled local video editor + MCP | Yes (preserve MIT notice) | Medium (architecture reference) |
+| **HyperFrames** | https://github.com/heygen-com/hyperframes | Apache-2.0 (root; **no asset packs**) | TypeScript / HTML / JS | Agent-native HTML→MP4 motion graphics | Yes (code only; see Pixabay SFX note in `LICENSE_AUDIT.md`) | Medium (CLI / pattern reference) |
 | **Remotion** | https://github.com/remotion-dev/remotion | **Source-available / Custom Commercial** (Free only for individuals & orgs ≤3 people or non-profits) | TypeScript / React | Programmatic React video | **Restricted** (requires paid Company License for >3-person for-profit orgs) | Medium |
-| **Kinocut** | https://github.com/KyaniteLabs/kinocut | Apache-2.0 | Python | Guardrailed video editing MCP | Yes | Low (pattern reference) |
+| **Kinocut** | https://github.com/KyaniteLabs/kinocut | Apache-2.0 | Python | Guardrailed video editing MCP (18 default tools) | Yes | Low (pattern reference) |
 | **OpenReel Video** | https://github.com/Augani/openreel-video | MIT | TypeScript / React / WebGPU | Browser/desktop editor + MCP | Yes | High (heavy frontend stack) |
-| **OpenChatCut** | https://github.com/0xsline/OpenChatCut | MIT (per README for official resources; verify root `LICENSE`) | TypeScript / React | Conversational AI editor + Remotion + MCP | Conditional (Remotion dep!) | High |
+| **OpenChatCut** | https://github.com/0xsline/OpenChatCut | **AGPL-3.0** | TypeScript / React | Conversational AI editor + Remotion + MCP | **No** (strong copyleft + Remotion trap) | High |
 | **auto-editor** | https://github.com/WyattBlue/auto-editor | Unlicense (public domain) | Nim (CLI binary) | Silence/motion cutting + NLE export | Yes | Low (CLI or reimplement logic) |
 | **faster-whisper** | https://github.com/SYSTRAN/faster-whisper | MIT | Python / C++ (CTranslate2) | Local ASR (Whisper reimplementation) | Yes (check Whisper weights license) | Low |
 | **WhisperX** | https://github.com/m-bain/whisperX | BSD-2-Clause | Python | ASR + forced alignment + diarization | Conditional (default non-EN wav2vec2 & `pyannote` have separate terms) | Medium |
