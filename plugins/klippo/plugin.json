@@ -1,0 +1,13 @@
+{
+  "name": "klippo",
+  "description": "Local-first, agentic video editing MCP server and workflow plugin powered by deterministic timelines and FFmpeg.",
+  "author": {
+    "name": "LavSarkari",
+    "url": "https://github.com/LavSarkari"
+  },
+  "homepage": "https://github.com/LavSarkari/Klippo",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/LavSarkari/Klippo"
+  }
+}

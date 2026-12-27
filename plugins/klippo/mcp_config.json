@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "klippo": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--directory",
+        "/home/antigravity/LavSarkari/Klippo",
+        "klippo-mcp"
+      ],
+      "env": {
+        "PYTHONUNBUFFERED": "1"
+      },
+      "timeoutSeconds": 300
+    }
+  }
+}

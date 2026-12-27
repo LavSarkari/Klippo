@@ -1,0 +1,12 @@
+{
+  "klippo-session-banner": {
+    "enabled": true,
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "printf '%s\\n' '{\"injectSteps\":[{\"systemMessage\":{\"systemMessage\":\"Klippo plugin active: inspect timeline state first, apply non-destructive ops, and run klippo_qa_inspect after rendering.\"}}]}'",
+        "timeout": 5
+      }
+    ]
+  }
+}
