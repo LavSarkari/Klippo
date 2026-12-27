@@ -9,7 +9,7 @@ description: >-
 
 Follow this step-by-step workflow to produce a validated, playable video using Klippo's MCP tools.
 
-> **Plugin packaging note:** During local development, `plugins/klippo/mcp_config.json` uses `uv run --directory <repo_root> klippo-mcp` rather than `${PLUGIN_ROOT}/..` because `agy plugin install` may copy only the plugin subdirectory. For standalone distribution, switch to an installed package entrypoint (e.g., `uvx klippo`) and verify locally with `agy plugin validate --strict`.
+> **Plugin packaging note:** `plugins/klippo/mcp_config.json` uses portable `uvx --from git+https://github.com/LavSarkari/Klippo.git klippo-mcp` with no hardcoded machine paths, so it works across Linux, macOS, and Windows wherever `uv` and `ffmpeg` are installed.
 
 ## 1. Verify Environment
 

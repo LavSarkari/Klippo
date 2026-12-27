@@ -1,11 +1,10 @@
 {
   "mcpServers": {
     "klippo": {
-      "command": "uv",
+      "command": "uvx",
       "args": [
-        "run",
-        "--directory",
-        "/home/antigravity/LavSarkari/Klippo",
+        "--from",
+        "git+https://github.com/LavSarkari/Klippo.git",
         "klippo-mcp"
       ],
       "env": {
