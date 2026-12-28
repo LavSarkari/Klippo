@@ -6,6 +6,7 @@ import argparse
 import json
 import sys
 
+from klippo import __version__
 from klippo.envelope import from_exception, ok_response
 from klippo.media import system_doctor
 from klippo.render import render_video
@@ -13,6 +14,7 @@ from klippo.render import render_video
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="klippo", description="Klippo video editing CLI")
+    parser.add_argument("--version", action="version", version=f"klippo {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_doc = sub.add_parser("doctor", help="Check environment readiness")
@@ -23,6 +25,7 @@ def main(argv: list[str] | None = None) -> int:
     p_ren.add_argument("--output", dest="output_path", default=None, help="Output MP4 path")
     p_ren.add_argument("--profile", choices=("draft", "final"), default="final")
     p_ren.add_argument("--target-lufs", type=float, default=-14.0)
+    p_ren.add_argument("--render-mode", choices=("ffmpeg", "unified"), default="ffmpeg")
 
     args = parser.parse_args(argv)
     try:
@@ -47,6 +50,7 @@ def main(argv: list[str] | None = None) -> int:
                 output_path=args.output_path,
                 profile=args.profile,
                 target_lufs=args.target_lufs,
+                render_mode=args.render_mode,
             )
             print(json.dumps(ok_response(res, f"Rendered {res['artifact_path']}"), indent=2))
             return 0

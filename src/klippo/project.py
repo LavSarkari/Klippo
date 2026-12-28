@@ -825,3 +825,176 @@ def undo_history(project_dir: str, steps: int = 1) -> Timeline:
 
 def redo_history(project_dir: str, steps: int = 1) -> Timeline:
     return _step_history(project_dir, steps, direction=1)
+
+
+_BRANCH_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+
+
+def _validate_branch_name(name: str) -> str:
+    clean = str(name or "").strip()
+    if not _BRANCH_NAME_RE.match(clean) or ".." in clean:
+        raise KlippoError(
+            "VALIDATION_ERROR",
+            f"Invalid branch name '{name}'.",
+            hint="Use 1-64 alphanumeric characters, dots, underscores, or hyphens (no '..').",
+        )
+    return clean
+
+
+def _branches_dir(project_dir: Path) -> Path:
+    return project_dir / "history" / "branches"
+
+
+def _branches_index_path(project_dir: Path) -> Path:
+    return _branches_dir(project_dir) / "index.json"
+
+
+def _load_branches_index(project_dir: Path) -> dict[str, Any]:
+    idx_path = _branches_index_path(project_dir)
+    if idx_path.exists():
+        return json.loads(idx_path.read_text(encoding="utf-8"))
+    return {"active": "main", "branches": {}}
+
+
+def _save_branches_index(project_dir: Path, idx: dict[str, Any]) -> None:
+    bdir = _branches_dir(project_dir)
+    bdir.mkdir(parents=True, exist_ok=True)
+    _atomic_write_json(_branches_index_path(project_dir), idx)
+
+
+def _branch_file(project_dir: Path, name: str) -> Path:
+    return ensure_within(project_dir, _branches_dir(project_dir) / f"{name}.json")
+
+
+def create_branch(
+    project_dir: str | Path,
+    name: str,
+    *,
+    description: str = "",
+    switch: bool = False,
+) -> dict[str, Any]:
+    """Snapshot the current timeline as a named branch (like git branch)."""
+    clean_name = _validate_branch_name(name)
+    pdir = Path(project_dir).expanduser().resolve()
+    with _timeline_lock(pdir):
+        tl = load_timeline(pdir)
+        idx = _load_branches_index(pdir)
+        branches: dict[str, Any] = idx.setdefault("branches", {})
+        if clean_name in branches:
+            raise KlippoError(
+                "VALIDATION_ERROR",
+                f"Branch '{clean_name}' already exists.",
+                hint="Choose a new branch name or switch to it with klippo_branch_switch.",
+            )
+        # Ensure active branch has a saved snapshot before creating a sibling
+        active = str(idx.get("active") or "main")
+        if active not in branches:
+            _atomic_write_json(_branch_file(pdir, active), tl.model_dump(mode="json"))
+            branches[active] = {
+                "name": active,
+                "description": "Default branch",
+                "revision": tl.revision,
+                "duration_ms": tl.duration_ms(),
+                "style_id": tl.style.style_id,
+                "updated_at": _now_iso(),
+            }
+        else:
+            _atomic_write_json(_branch_file(pdir, active), tl.model_dump(mode="json"))
+            branches[active]["revision"] = tl.revision
+            branches[active]["duration_ms"] = tl.duration_ms()
+            branches[active]["style_id"] = tl.style.style_id
+            branches[active]["updated_at"] = _now_iso()
+
+        _atomic_write_json(_branch_file(pdir, clean_name), tl.model_dump(mode="json"))
+        meta = {
+            "name": clean_name,
+            "description": str(description or ""),
+            "parent": active,
+            "revision": tl.revision,
+            "duration_ms": tl.duration_ms(),
+            "style_id": tl.style.style_id,
+            "updated_at": _now_iso(),
+        }
+        branches[clean_name] = meta
+        if switch:
+            idx["active"] = clean_name
+        _save_branches_index(pdir, idx)
+        return {"branch": meta, "active": idx["active"], "branch_count": len(branches)}
+
+
+def list_branches(project_dir: str | Path) -> dict[str, Any]:
+    """List all timeline branches for a project."""
+    pdir = Path(project_dir).expanduser().resolve()
+    tl = load_timeline(pdir)
+    idx = _load_branches_index(pdir)
+    active = str(idx.get("active") or "main")
+    branches: dict[str, Any] = dict(idx.get("branches") or {})
+    if active not in branches:
+        branches[active] = {
+            "name": active,
+            "description": "Default branch",
+            "revision": tl.revision,
+            "duration_ms": tl.duration_ms(),
+            "style_id": tl.style.style_id,
+            "updated_at": tl.updated_at,
+        }
+    items = []
+    for bname in sorted(branches.keys()):
+        entry = dict(branches[bname])
+        entry["is_active"] = bname == active
+        items.append(entry)
+    return {"active": active, "branches": items, "count": len(items)}
+
+
+def switch_branch(project_dir: str | Path, name: str) -> dict[str, Any]:
+    """Auto-save the active branch, then load another branch as timeline.json."""
+    clean_name = _validate_branch_name(name)
+    pdir = Path(project_dir).expanduser().resolve()
+    with _timeline_lock(pdir):
+        idx = _load_branches_index(pdir)
+        branches: dict[str, Any] = idx.setdefault("branches", {})
+        if clean_name not in branches:
+            avail = ", ".join(sorted(branches.keys())) or "none"
+            raise KlippoError(
+                "NOT_FOUND",
+                f"Branch '{clean_name}' not found.",
+                hint=f"Available branches: {avail}",
+            )
+        target_path = _branch_file(pdir, clean_name)
+        if not target_path.exists():
+            raise KlippoError("NOT_FOUND", f"Branch snapshot missing for '{clean_name}'.")
+
+        current_tl = load_timeline(pdir)
+        prev_active = str(idx.get("active") or "main")
+        # Save current timeline state onto the outgoing branch before switching
+        _atomic_write_json(_branch_file(pdir, prev_active), current_tl.model_dump(mode="json"))
+        branches[prev_active] = {
+            **dict(branches.get(prev_active) or {"name": prev_active, "description": "Default branch"}),
+            "name": prev_active,
+            "revision": current_tl.revision,
+            "duration_ms": current_tl.duration_ms(),
+            "style_id": current_tl.style.style_id,
+            "updated_at": _now_iso(),
+        }
+
+        target_tl = Timeline.model_validate(json.loads(target_path.read_text(encoding="utf-8")))
+        validate_timeline_invariants(target_tl)
+        target_tl.revision = current_tl.revision + 1
+        target_tl.updated_at = _now_iso()
+        _atomic_write_json(_timeline_path(pdir), target_tl.model_dump(mode="json"))
+        _save_snapshot(pdir, target_tl, f"Switch branch {prev_active} -> {clean_name}")
+
+        branches[clean_name]["revision"] = target_tl.revision
+        branches[clean_name]["duration_ms"] = target_tl.duration_ms()
+        branches[clean_name]["style_id"] = target_tl.style.style_id
+        branches[clean_name]["updated_at"] = target_tl.updated_at
+        idx["active"] = clean_name
+        _save_branches_index(pdir, idx)
+        return {
+            "previous_branch": prev_active,
+            "active": clean_name,
+            "new_revision": target_tl.revision,
+            "duration_ms": target_tl.duration_ms(),
+            "style_id": target_tl.style.style_id,
+        }
+

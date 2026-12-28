@@ -68,7 +68,18 @@ uv run python scripts/smoke_test_mcp.py
 uv run python scripts/render_v2_showcases.py
 ```
 
-### 3. Connect to Google Antigravity
+### One-Command Install (Google Antigravity)
+Full V2 (Whisper + Playwright motion + scene detect + depth):
+```bash
+agy mcp add -e PYTHONUNBUFFERED=1 klippo -- uvx --from "klippo[asr,motion,intel,depth] @ git+https://github.com/LavSarkari/Klippo.git" klippo-mcp
+```
+
+Full Antigravity Plugin (MCP + rules + hooks + 3 skills):
+```bash
+git clone https://github.com/LavSarkari/Klippo.git && agy plugin install ./Klippo/plugins/klippo
+```
+
+### 3. Connect manually (alternative)
 Add Klippo to your Antigravity MCP config (replace `/ABSOLUTE/PATH/TO/Klippo` with your local clone path):
 
 ```json
@@ -95,17 +106,20 @@ Or use the bundled Antigravity plugin under [`plugins/klippo/`](plugins/klippo/R
 
 ---
 
-## MCP Tools (33 Tools + 1 UI Resource)
+## MCP Tools (39 Tools + 1 UI Resource)
+
+All successful tool responses return a standard envelope (`ok`, `data`, `summary`, `warnings`, `revision`) plus optional **`next`** action hints guiding agents to the optimal next step.
 
 | Area | Tools |
 |---|---|
-| **System & Media** | `klippo_system_doctor`, `klippo_media_probe`, `klippo_media_import`, `klippo_project_create` |
+| **System & Media** | `klippo_system_doctor`, `klippo_media_probe`, `klippo_media_import`, `klippo_project_create`, `klippo_help` |
 | **Timeline & History** | `klippo_timeline_get`, `klippo_timeline_apply_ops`, `klippo_history_undo`, `klippo_history_redo` |
+| **Branches (A/B Testing)** | `klippo_branch_create`, `klippo_branch_list`, `klippo_branch_switch` |
 | **Transcription & Intel** | `klippo_transcribe_start`, `klippo_transcribe_read`, `klippo_intel_detect_silences`, `klippo_intel_plan_cleanup`, `klippo_captions_generate` |
+| **Art Direction & Motion** | `klippo_beats_plan`, `klippo_graphics_render_template`, `klippo_scene_render_html`, `klippo_depth_segment` |
 | **Styles & Memory** | `klippo_style_list`, `klippo_style_apply`, `klippo_style_analyze_reference`, `klippo_memory_get`, `klippo_memory_update` |
 | **Audio & SFX** | `klippo_audio_synth_sfx`, `klippo_audio_catalog`, `klippo_audio_measure_lufs` |
-| **Motion & Depth** | `klippo_graphics_render_template`, `klippo_depth_segment` |
-| **Render, QA & Export** | `klippo_render_video`, `klippo_auto_edit`, `klippo_qa_inspect`, `klippo_export_interchange` |
+| **Render, QA & Export** | `klippo_render_video` (`render_mode="ffmpeg"\|"unified"`), `klippo_auto_edit`, `klippo_qa_inspect`, `klippo_export_interchange` |
 | **Jobs** | `klippo_job_status`, `klippo_job_cancel` |
 | **External Sources** | `klippo_sources_list`, `klippo_sources_search`, `klippo_sources_download` |
 | **Studio UI** | `klippo_studio_open` + resource `ui://klippo/studio.html` |
@@ -145,7 +159,7 @@ Klippo/
 │   └── ui/studio.html        # MCP App Studio UI
 ├── plugins/klippo/           # Google Antigravity plugin (config, hooks, rules, skills)
 ├── scripts/                  # Smoke test & showcase render scripts
-└── tests/                    # Automated test suite (106 tests)
+└── tests/                    # Automated test suite (112 tests)
 ```
 
 ---

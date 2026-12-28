@@ -30,14 +30,18 @@ def ok_response(
     *,
     warnings: list[str] | None = None,
     revision: int | None = None,
+    next: list[dict[str, str]] | None = None,
 ) -> dict[str, Any]:
-    return {
+    payload: dict[str, Any] = {
         "ok": True,
         "data": data,
         "summary": summary,
         "warnings": list(warnings or []),
         "revision": revision,
     }
+    if next:
+        payload["next"] = list(next)
+    return payload
 
 
 def error_response(

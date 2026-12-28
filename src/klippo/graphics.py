@@ -273,3 +273,202 @@ def render_html_template(
         "chromium_executable": chrome_exe,
         "bundled_fonts": [f["family"] for f in list_bundled_fonts()],
     }
+
+
+def render_custom_html(
+    html_content: str,
+    out_path: str | Path,
+    *,
+    width: int = 1080,
+    height: int = 1920,
+    fps: int = 30,
+    duration_ms: int = 2000,
+    props: dict[str, Any] | None = None,
+    seed: int = 42,
+    transparent: bool = False,
+    output_mode: str = "mp4",
+) -> dict[str, Any]:
+    """Render an agent-authored single-file HTML/CSS/SVG scene with KlippoMotion and OFL fonts injected.
+
+    Security & determinism:
+    - All external network requests (http/https/ws) are aborted.
+    - Only file://, data:, and blob: URLs are permitted.
+    - ``window.renderFrame(frameIndex, timeSec, props, seed)`` is called per frame.
+
+    ``output_mode``:
+    - ``"mp4"`` (default): stream frames directly into FFmpeg image2pipe (H.264 yuv420p +faststart).
+    - ``"png_sequence"``: write ``frame_00000.png`` files into ``out_path`` directory.
+    """
+    import subprocess
+    import tempfile
+
+    if not html_content or not str(html_content).strip():
+        raise KlippoError("VALIDATION_ERROR", "html_content must be non-empty.")
+    if output_mode not in ("mp4", "png_sequence"):
+        raise KlippoError(
+            "VALIDATION_ERROR",
+            f"Invalid output_mode '{output_mode}'. Use 'mp4' or 'png_sequence'.",
+        )
+    if width <= 0 or height <= 0:
+        raise KlippoError("VALIDATION_ERROR", f"Invalid dimensions: {width}x{height}. Must be positive.")
+    if fps <= 0:
+        raise KlippoError("VALIDATION_ERROR", f"Invalid fps: {fps}. Must be positive.")
+    if duration_ms <= 0:
+        raise KlippoError("VALIDATION_ERROR", f"Invalid duration_ms: {duration_ms}. Must be positive.")
+    if output_mode == "mp4" and (width % 2 != 0 or height % 2 != 0):
+        raise KlippoError(
+            "VALIDATION_ERROR",
+            f"MP4 output requires even dimensions (got {width}x{height}).",
+        )
+
+    try:
+        from playwright.sync_api import sync_playwright  # type: ignore[import-not-found]
+    except ImportError as exc:
+        raise KlippoError(
+            "DEPENDENCY_MISSING",
+            "Playwright is not installed in this Python environment.",
+            recoverable=True,
+            hint="Install optional motion extra: uv sync --extra motion (or uv pip install 'klippo[motion]').",
+        ) from exc
+
+    ffmpeg_exe = shutil.which("ffmpeg")
+    if output_mode == "mp4" and not ffmpeg_exe:
+        raise KlippoError(
+            "DEPENDENCY_MISSING",
+            "ffmpeg not found on PATH.",
+            hint="Install FFmpeg to encode MP4 output, or use output_mode='png_sequence'.",
+        )
+
+    target = Path(out_path).expanduser().resolve()
+    total_frames = max(1, int(round(duration_ms * fps / 1000.0)))
+    props_payload = dict(props or {})
+    props_payload.setdefault("duration_s", duration_ms / 1000.0)
+    props_json = json.dumps(props_payload)
+    chrome_exe = _find_chromium_executable()
+    font_css = _build_font_face_css()
+    motion_js = load_motion_runtime_js()
+
+    launch_args = [
+        "--no-sandbox",
+        "--disable-dev-shm-usage",
+        "--disable-gpu-sandbox",
+        "--no-browser-gpu",
+        "--disable-setuid-sandbox",
+    ]
+    launch_kwargs: dict[str, Any] = {"headless": True, "args": launch_args}
+    if chrome_exe:
+        launch_kwargs["executable_path"] = chrome_exe
+
+    with tempfile.NamedTemporaryFile(
+        mode="w",
+        suffix=".html",
+        encoding="utf-8",
+        delete=False,
+    ) as tmp:
+        tmp.write(html_content)
+        tmp_html = Path(tmp.name)
+
+    ff_proc: subprocess.Popen[bytes] | None = None
+    try:
+        if output_mode == "mp4":
+            target.parent.mkdir(parents=True, exist_ok=True)
+            ff_cmd = [
+                str(ffmpeg_exe),
+                "-y",
+                "-f",
+                "image2pipe",
+                "-vcodec",
+                "png",
+                "-framerate",
+                str(int(fps)),
+                "-i",
+                "pipe:0",
+                "-c:v",
+                "libx264",
+                "-pix_fmt",
+                "yuv420p",
+                "-preset",
+                "fast",
+                "-crf",
+                "20",
+                "-movflags",
+                "+faststart",
+                str(target),
+            ]
+            ff_proc = subprocess.Popen(
+                ff_cmd,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+            )
+        else:
+            target.mkdir(parents=True, exist_ok=True)
+
+        with sync_playwright() as p:
+            browser = p.chromium.launch(**launch_kwargs)
+            try:
+                context = browser.new_context(
+                    viewport={"width": int(width), "height": int(height)},
+                    device_scale_factor=1,
+                )
+                page = context.new_page()
+                page.route(
+                    "**/*",
+                    lambda route: route.continue_()
+                    if route.request.url.startswith(("file://", "data:", "blob:"))
+                    else route.abort(),
+                )
+                page.goto(tmp_html.as_uri(), wait_until="load")
+                if font_css:
+                    page.add_style_tag(content=font_css)
+                    page.evaluate("() => document.fonts ? document.fonts.ready : Promise.resolve()")
+                if motion_js:
+                    page.add_script_tag(content=motion_js)
+                page.wait_for_function("typeof window.renderFrame === 'function'", timeout=5000)
+
+                for i in range(total_frames):
+                    t_sec = i / float(fps)
+                    page.evaluate(f"window.renderFrame({i}, {t_sec:.6f}, {props_json}, {int(seed)})")
+                    if output_mode == "mp4":
+                        png_bytes = page.screenshot(omit_background=False)
+                        assert ff_proc is not None and ff_proc.stdin is not None
+                        ff_proc.stdin.write(png_bytes)
+                    else:
+                        frame_file = target / f"frame_{i:05d}.png"
+                        page.screenshot(path=str(frame_file), omit_background=transparent)
+            finally:
+                browser.close()
+
+        if ff_proc is not None:
+            assert ff_proc.stdin is not None
+            ff_proc.stdin.close()
+            stderr_bytes = ff_proc.stderr.read() if ff_proc.stderr is not None else b""
+            rc = ff_proc.wait(timeout=120)
+            if rc != 0:
+                detail = stderr_bytes.decode("utf-8", errors="replace")[-600:]
+                raise KlippoError("FFMPEG_ERROR", f"FFmpeg failed encoding custom HTML scene (rc={rc}): {detail}")
+    finally:
+        if ff_proc is not None and ff_proc.poll() is None:
+            ff_proc.kill()
+        try:
+            tmp_html.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+    result: dict[str, Any] = {
+        "output_mode": output_mode,
+        "artifact_path": str(target),
+        "frame_count": total_frames,
+        "fps": int(fps),
+        "width": int(width),
+        "height": int(height),
+        "duration_ms": int(duration_ms),
+        "transparent": transparent if output_mode == "png_sequence" else False,
+        "bundled_fonts": [f["family"] for f in list_bundled_fonts()],
+    }
+    if output_mode == "mp4":
+        result["size_bytes"] = target.stat().st_size if target.exists() else 0
+    else:
+        result["pattern"] = str(target / "frame_%05d.png")
+    return result
+

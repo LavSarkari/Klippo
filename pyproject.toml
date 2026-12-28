@@ -4,10 +4,21 @@ build-backend = "hatchling.build"
 
 [project]
 name = "klippo"
-version = "0.1.0"
-description = "Local-first AI video editing MCP server powered by FFmpeg."
+version = "0.2.0"
+description = "Local-first AI video editing MCP server powered by FFmpeg and a unified HTML/CSS/SVG scene graph."
+readme = "README.md"
 license = { text = "Apache-2.0" }
 requires-python = ">=3.11"
+keywords = ["mcp", "video-editing", "ffmpeg", "motion-graphics", "ai-agent", "antigravity"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "License :: OSI Approved :: Apache Software License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Multimedia :: Video",
+]
 dependencies = [
     "mcp>=1.6.0,<2",
     "pydantic>=2.6.0",
@@ -38,6 +49,11 @@ all = [
 dev = [
     "pytest>=8.0.0",
 ]
+
+[project.urls]
+Homepage = "https://github.com/LavSarkari/Klippo"
+Repository = "https://github.com/LavSarkari/Klippo"
+Issues = "https://github.com/LavSarkari/Klippo/issues"
 
 [project.scripts]
 klippo-mcp = "klippo.server:main"

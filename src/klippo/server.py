@@ -7,24 +7,37 @@ from typing import Any
 from mcp.server.fastmcp import FastMCP
 
 from klippo.audio import list_audio_catalog, measure_lufs, synthesize_sfx_pack
+from klippo.beats import (
+    BEAT_TYPES,
+    BeatPlan,
+    SceneBeat,
+    default_safe_zone,
+    plan_sfx_for_beat,
+    suggest_beat_type,
+    validate_beat_plan,
+)
 from klippo.captions import generate_captions_from_transcript
 from klippo.depth import depth_available, segment_subject_matte
 from klippo.envelope import KlippoError, ensure_within, from_exception, ok_response
 from klippo.export import export_interchange
-from klippo.graphics import list_templates, motion_available, render_html_template
+from klippo.graphics import list_templates, motion_available, render_custom_html, render_html_template
 from klippo.intel import detect_silences, plan_cleanup
 from klippo.jobs import cancel_job, get_job_status
 from klippo.media import probe_media, system_doctor
 from klippo.memory import get_memory, update_memory
 from klippo.models import ColorGrade
+from klippo.motion import SPRING_PRESETS
 from klippo.project import (
     _persist_timeline,
     _timeline_lock,
     apply_timeline_ops,
+    create_branch,
     create_project,
     import_media,
+    list_branches,
     load_timeline,
     redo_history,
+    switch_branch,
     undo_history,
 )
 from klippo.render import qa_inspect, render_video
@@ -84,6 +97,11 @@ def klippo_project_create(
             },
             f"Created project '{name}' ({tl.canvas.width}x{tl.canvas.height}@{tl.canvas.fps}fps).",
             revision=tl.revision,
+            next=[
+                {"tool": "klippo_media_import", "reason": "Import primary video or audio clip"},
+                {"tool": "klippo_style_list", "reason": "Browse the 10 original Klippo styles"},
+                {"tool": "klippo_help", "reason": "See recommended editing playbooks"},
+            ],
         )
     except Exception as exc:
         return from_exception(exc)
@@ -99,10 +117,17 @@ def klippo_media_import(
     """Probe, SHA-256 hash, and register a media asset in timeline.json."""
     try:
         tl, asset = import_media(project_dir, source_path, mode=mode, role=role)
+        hints = [
+            {"tool": "klippo_timeline_apply_ops", "reason": "Place the imported asset on the timeline"},
+        ]
+        if asset.get("has_audio"):
+            hints.append({"tool": "klippo_transcribe_start", "reason": "Transcribe audio for word-level captions & beats"})
+            hints.append({"tool": "klippo_intel_detect_silences", "reason": "Find pauses to tighten pacing"})
         return ok_response(
             asset,
             f"Imported {asset['asset_id']} ({asset['duration_ms']}ms, mode={mode}).",
             revision=tl.revision,
+            next=hints,
         )
     except Exception as exc:
         return from_exception(exc)
@@ -193,8 +218,15 @@ def klippo_render_video(
     output_path: str | None = None,
     profile: str = "final",
     target_lufs: float = -14.0,
+    render_mode: str = "ffmpeg",
 ) -> dict[str, Any]:
-    """Render timeline.json to a playable H.264/AAC yuv420p MP4 with +faststart."""
+    """Render timeline.json to a playable H.264/AAC yuv420p MP4 with +faststart.
+
+    render_mode:
+      - "ffmpeg" (default): lightweight CPU-only FFmpeg compositing.
+      - "unified": V2 Unified HTML/CSS/SVG Scene Graph streamed from Playwright/Chromium
+        into FFmpeg image2pipe with spring physics, kinetic captions, and motion blur.
+    """
     try:
         tl = load_timeline(project_dir)
         result = render_video(
@@ -202,14 +234,19 @@ def klippo_render_video(
             output_path=output_path,
             profile=profile,
             target_lufs=target_lufs,
+            render_mode=render_mode,
         )
         warnings = result.pop("warnings", [])
         return ok_response(
             result,
             f"Rendered {result['width']}x{result['height']} {result['duration_ms']}ms "
-            f"({result['size_bytes']} bytes) in {result['render_time_sec']}s.",
+            f"(mode={render_mode}, {result['size_bytes']} bytes) in {result['render_time_sec']}s.",
             warnings=warnings,
             revision=tl.revision,
+            next=[
+                {"tool": "klippo_qa_inspect", "reason": "Extract stills and run zero-token QA checks"},
+                {"tool": "klippo_studio_open", "reason": "Open the interactive Studio preview UI"},
+            ],
         )
     except Exception as exc:
         return from_exception(exc)
@@ -225,10 +262,19 @@ def klippo_qa_inspect(
         result = qa_inspect(project_dir, timestamps_ms=timestamps_ms)
         passed = sum(1 for c in result["checks"] if c["status"] == "pass")
         total = len(result["checks"])
+        next_hints = (
+            [{"tool": "klippo_export_interchange", "reason": "Export timeline for Premiere/Resolve/FCP"}]
+            if passed == total
+            else [
+                {"tool": "klippo_timeline_apply_ops", "reason": "Fix failing checks on the timeline"},
+                {"tool": "klippo_render_video", "reason": "Re-render after adjustments"},
+            ]
+        )
         return ok_response(
             result,
             f"QA inspected {len(result['frames'])} frame(s): {passed}/{total} checks passed.",
             revision=result.get("revision"),
+            next=next_hints,
         )
     except Exception as exc:
         return from_exception(exc)
@@ -926,6 +972,235 @@ def klippo_auto_edit(
             + ").",
             warnings=warnings,
             revision=tl.revision,
+        )
+    except Exception as exc:
+        return from_exception(exc)
+
+
+@mcp.tool()
+def klippo_help(topic: str = "overview") -> dict[str, Any]:
+    """Return a concise self-guide with workflows, V2 capabilities, and recommended tool chains."""
+    try:
+        clean_topic = str(topic or "overview").strip().lower()
+        workflows = {
+            "talking_head": [
+                "klippo_project_create",
+                "klippo_media_import",
+                "klippo_transcribe_start",
+                "klippo_intel_detect_silences",
+                "klippo_timeline_apply_ops (cut_ranges + set_camera_move)",
+                "klippo_captions_generate",
+                "klippo_style_apply",
+                "klippo_render_video (render_mode='unified' or 'ffmpeg')",
+                "klippo_qa_inspect",
+            ],
+            "explainer": [
+                "klippo_project_create (aspect_ratio='1:1' or '9:16')",
+                "klippo_media_import (voiceover audio)",
+                "klippo_transcribe_start",
+                "klippo_beats_plan",
+                "klippo_audio_synth_sfx",
+                "klippo_render_video (render_mode='unified')",
+                "klippo_qa_inspect",
+            ],
+            "ab_test_branches": [
+                "klippo_branch_create (name='hook_a')",
+                "klippo_branch_create (name='hook_b', switch=True)",
+                "klippo_style_apply / klippo_timeline_apply_ops",
+                "klippo_render_video",
+                "klippo_branch_list",
+                "klippo_branch_switch (name='hook_a')",
+            ],
+        }
+        payload: dict[str, Any] = {
+            "topic": clean_topic,
+            "version": "2.0",
+            "render_modes": ["ffmpeg", "unified"],
+            "beat_types": list(BEAT_TYPES),
+            "spring_presets": sorted(SPRING_PRESETS.keys()),
+            "caption_presets": ["editorial_pill", "serif_contrast", "kinetic_bold", "minimal_glass"],
+            "environments": ["dark_studio", "paper_drafting", "editorial_archival", "zine_halftone"],
+            "workflows": workflows if clean_topic == "overview" else {clean_topic: workflows.get(clean_topic, [])},
+        }
+        return ok_response(
+            payload,
+            f"Klippo V2 MCP guide (topic={clean_topic}): 39 tools, custom HTML/SVG scenes, 8 beat types, 6 spring presets, timeline branching.",
+            next=[
+                {"tool": "klippo_system_doctor", "reason": "Verify ffmpeg, RAM, and optional extras"},
+                {"tool": "klippo_style_list", "reason": "List all 10 original Klippo styles"},
+            ],
+        )
+    except Exception as exc:
+        return from_exception(exc)
+
+
+@mcp.tool()
+def klippo_beats_plan(
+    sentences: list[str],
+    *,
+    style_id: str = "klippo-paper-board",
+    aspect_ratio: str = "9:16",
+    beat_duration_ms: int = 2200,
+    layer: str = "full_scene",
+) -> dict[str, Any]:
+    """Build and validate a V2 declarative BeatPlan with per-sentence art direction and CC0 SFX cues."""
+    try:
+        clean_sentences = [str(s).strip() for s in (sentences or []) if str(s).strip()]
+        if not clean_sentences:
+            raise KlippoError(
+                "VALIDATION_ERROR",
+                "sentences must contain at least one non-empty line.",
+                hint="Pass a list of spoken sentences or transcript phrases.",
+            )
+        dur = max(600, min(15000, int(beat_duration_ms)))
+        valid_layer = layer if layer in ("behind_subject", "over_video", "full_scene") else "full_scene"
+        beats: list[SceneBeat] = []
+        cursor = 0
+        for idx, text in enumerate(clean_sentences):
+            btype = suggest_beat_type(text)
+            beat = SceneBeat(
+                beat_id=f"beat_{idx + 1:02d}",
+                type=btype,
+                start_ms=cursor,
+                end_ms=cursor + dur,
+                spoken_text=text,
+                layer=valid_layer,  # type: ignore[arg-type]
+                props={"headline": text},
+            )
+            beat.sfx = plan_sfx_for_beat(beat)
+            beats.append(beat)
+            cursor += dur
+
+        plan = BeatPlan(
+            style_id=style_id,
+            aspect_ratio=aspect_ratio,
+            safe_zone=default_safe_zone(aspect_ratio),
+            beats=beats,
+        )
+        issues = validate_beat_plan(plan)
+        return ok_response(
+            {
+                "plan": plan.model_dump(mode="json"),
+                "beat_count": len(beats),
+                "total_duration_ms": cursor,
+                "validation_issues": issues,
+                "valid": len(issues) == 0,
+            },
+            f"Planned {len(beats)} beat(s) ({cursor}ms, style={style_id}, valid={len(issues) == 0}).",
+            warnings=issues,
+            next=[
+                {"tool": "klippo_audio_synth_sfx", "reason": "Generate the local CC0 SFX pack for beat cues"},
+                {"tool": "klippo_render_video", "reason": "Render with render_mode='unified'"},
+            ],
+        )
+    except Exception as exc:
+        return from_exception(exc)
+
+
+@mcp.tool()
+def klippo_branch_create(
+    project_dir: str,
+    name: str,
+    description: str = "",
+    switch: bool = False,
+) -> dict[str, Any]:
+    """Snapshot the current timeline as a named branch (for safe A/B cuts and style experiments)."""
+    try:
+        res = create_branch(project_dir, name, description=description, switch=switch)
+        return ok_response(
+            res,
+            f"Created branch '{res['branch']['name']}' (active={res['active']}, total={res['branch_count']}).",
+            revision=res["branch"]["revision"],
+            next=[
+                {"tool": "klippo_branch_list", "reason": "Compare all branches in this project"},
+                {"tool": "klippo_style_apply", "reason": "Experiment with a different style on the branch"},
+            ],
+        )
+    except Exception as exc:
+        return from_exception(exc)
+
+
+@mcp.tool()
+def klippo_branch_list(project_dir: str) -> dict[str, Any]:
+    """List all named timeline branches in a project with active marker and metadata."""
+    try:
+        res = list_branches(project_dir)
+        return ok_response(
+            res,
+            f"{res['count']} branch(es); active='{res['active']}'.",
+            next=[{"tool": "klippo_branch_switch", "reason": "Switch active timeline to another branch"}],
+        )
+    except Exception as exc:
+        return from_exception(exc)
+
+
+@mcp.tool()
+def klippo_branch_switch(project_dir: str, name: str) -> dict[str, Any]:
+    """Auto-save the active branch and switch timeline.json to another named branch."""
+    try:
+        res = switch_branch(project_dir, name)
+        return ok_response(
+            res,
+            f"Switched branch {res['previous_branch']} -> {res['active']} (rev={res['new_revision']}).",
+            revision=res["new_revision"],
+            next=[
+                {"tool": "klippo_render_video", "reason": "Render the active branch to compare outputs"},
+                {"tool": "klippo_timeline_get", "reason": "Inspect clips on the newly active branch"},
+            ],
+        )
+    except Exception as exc:
+        return from_exception(exc)
+
+
+@mcp.tool()
+def klippo_scene_render_html(
+    project_dir: str,
+    html_content: str,
+    output_name: str = "custom_scene.mp4",
+    *,
+    width: int = 1080,
+    height: int = 1920,
+    fps: int = 30,
+    duration_ms: int = 2000,
+    props: dict[str, Any] | None = None,
+    seed: int = 42,
+    transparent: bool = False,
+    output_mode: str = "mp4",
+) -> dict[str, Any]:
+    """Render bespoke single-file HTML/CSS/SVG animation directly with KlippoMotion and OFL fonts.
+
+    Gives agents Remotion-like creative freedom with zero Node.js and 100% Apache-2.0.
+    The HTML must define ``window.renderFrame(frameIndex, timeSec, props, seed)``.
+    External network calls are blocked; output is saved safely under ``<project_dir>/media/``.
+    """
+    try:
+        from pathlib import Path
+
+        pdir = Path(project_dir).expanduser().resolve()
+        if not (pdir / "timeline.json").exists():
+            raise KlippoError("NOT_FOUND", f"Project not found: {pdir}/timeline.json")
+        media_dir = pdir / "media"
+        out_path = ensure_within(media_dir, output_name)
+        res = render_custom_html(
+            html_content,
+            out_path,
+            width=width,
+            height=height,
+            fps=fps,
+            duration_ms=duration_ms,
+            props=props,
+            seed=seed,
+            transparent=transparent,
+            output_mode=output_mode,
+        )
+        return ok_response(
+            res,
+            f"Rendered custom HTML scene ({res['output_mode']}, {res['width']}x{res['height']}, "
+            f"{res['frame_count']} frames) -> {res['artifact_path']}.",
+            next=[
+                {"tool": "klippo_media_import", "reason": "Import the rendered MP4 clip into timeline.json"},
+                {"tool": "klippo_timeline_apply_ops", "reason": "Place the bespoke scene or PNG overlay on a track"},
+            ],
         )
     except Exception as exc:
         return from_exception(exc)
