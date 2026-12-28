@@ -58,14 +58,26 @@ Undo/redo: `klippo_history_undo(project_dir, steps=1)` and `klippo_history_redo(
 ## 5. Supporting Tools
 
 - **Style apply:** `klippo_style_apply(project_dir, style_id, accent_color=None, seed=None)`
-- **Audio SFX & catalog:** `klippo_audio_synth_sfx(assets_dir)`, `klippo_audio_catalog(assets_dir, role=None, mood=None)`, `klippo_audio_measure_lufs(media_path)`
+- **Audio SFX & catalog:** `klippo_audio_synth_sfx(assets_dir)`, `klippo_audio_synth_typing(...)`, `klippo_audio_catalog(assets_dir, role=None, mood=None)`, `klippo_audio_measure_lufs(media_path)`
+- **YouTube & audio repurpose:** `klippo_youtube_fetch(url, out_dir, mode="metadata"|"audio"|"video")` (honest `UPSTREAM_BLOCKED` fallback if YouTube returns HTTP 403/bot checks) and `klippo_media_analyze(project_dir, source_path, run_transcribe=True, ...)` (local MP3/M4A/WAV/MP4 analysis, silence detection, WPM/pace stats)
 - **Depth segmentation:** `klippo_depth_segment(project_dir, asset_id)` (gracefully returns `ok=false` with actionable warning if no `.tflite`/`.task` model is installed)
 - **Tier 2 graphics:** `klippo_graphics_render_template(template_id, out_dir, ...)`
+- **Bespoke HTML/CSS/SVG scenes:** `klippo_scene_render_html(project_dir, html_content, output_name, width=1920, height=1080, fps=24, duration_ms=..., output_mode="mp4", capture_format="jpeg", jpeg_quality=92)` — injects `KlippoMotion` springs and bundled OFL fonts (`Inter`, `Anton`, `Instrument Serif`), blocks all external network traffic, and writes strictly under `<project_dir>/media/`. **Use `capture_format="jpeg"` for opaque MP4 scenes (4–6× faster than PNG).**
+- **Art-direction beat planner:** `klippo_beats_plan(sentences, style_id=..., aspect_ratio=...)` — maps each spoken sentence to one of 8 visual beat archetypes with safe-zone checks and CC0 SFX cues.
+- **Git-style timeline branches:** `klippo_branch_create(project_dir, name, switch=False)`, `klippo_branch_list(project_dir)`, `klippo_branch_switch(project_dir, name)` — safely A/B test multiple hooks/styles; switching auto-saves the outgoing branch.
+- **Self-guide:** `klippo_help(topic="overview"|"talking_head"|"explainer"|"ab_test_branches"|"youtube_repurpose")`
 - **External assets:** `klippo_sources_list()`, `klippo_sources_search(...)`, `klippo_sources_download(...)`
 - **Interchange export:** `klippo_export_interchange(project_dir, format="srt"|"ass"|"edl")`
 
+## 5.5 Production Lessons (Fast, Cinema-Grade Output)
+
+- **Speed & Chromium paint:** Replace heavy live `filter: blur(>20px)` and `backdrop-filter` with CSS `radial-gradient` glows; stream opaque MP4s with `capture_format="jpeg"`.
+- **Visual direction:** Favor full-bleed edge-to-edge photography/footage with Ken Burns motion over tiny cards floating in empty white space; use pure-vector SVG marks instead of JPEG logos; avoid jarring white flashes or redundant sweeping playhead bars.
+- **Audio-first choreography:** Probe/generate voiceover first and cut visual scenes to actual spoken durations; use `synthesize_typing_wav` with the **exact same** JS character timestamp array for `±0 ms` typing sync; apply sidechain ducking and normalize to `-14 LUFS`.
+
 ## 6. Render & Inspect Output (Required Before Done)
 
-1. `klippo_render_video(project_dir, output_path=None, profile="draft"|"final", target_lufs=-14.0)`
+1. `klippo_render_video(project_dir, output_path=None, profile="draft"|"final", target_lufs=-14.0, render_mode="ffmpeg"|"unified")`
 2. `klippo_qa_inspect(project_dir, timestamps_ms=None)` — checks file existence, duration, black-frame luminance, A/V drift, LUFS, and safe-zone margins, and exports preview stills + contact sheet.
-3. Review `warnings` and any `warn`/`fail` checks before reporting completion.
+3. Review `warnings`, `next` action hints, and any `warn`/`fail` checks before reporting completion.
+

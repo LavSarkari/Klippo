@@ -6,7 +6,7 @@ from typing import Any
 
 from mcp.server.fastmcp import FastMCP
 
-from klippo.audio import list_audio_catalog, measure_lufs, synthesize_sfx_pack
+from klippo.audio import list_audio_catalog, measure_lufs, synthesize_sfx_pack, synthesize_typing_wav
 from klippo.beats import (
     BEAT_TYPES,
     BeatPlan,
@@ -21,6 +21,7 @@ from klippo.depth import depth_available, segment_subject_matte
 from klippo.envelope import KlippoError, ensure_within, from_exception, ok_response
 from klippo.export import export_interchange
 from klippo.graphics import list_templates, motion_available, render_custom_html, render_html_template
+from klippo.ingest import analyze_media_for_repurpose, fetch_youtube_media
 from klippo.intel import detect_silences, plan_cleanup
 from klippo.jobs import cancel_job, get_job_status
 from klippo.media import probe_media, system_doctor
@@ -1011,10 +1012,18 @@ def klippo_help(topic: str = "overview") -> dict[str, Any]:
                 "klippo_branch_list",
                 "klippo_branch_switch (name='hook_a')",
             ],
+            "youtube_repurpose": [
+                "klippo_youtube_fetch (mode='metadata' or 'audio')",
+                "klippo_media_analyze (local mp3/mp4 -> transcript + WPM + silence ratio)",
+                "summarize / rewrite tone / translate script (+ optional TTS or uploaded voice)",
+                "klippo_style_apply (choose any of the 10 Klippo styles)",
+                "klippo_scene_render_html (capture_format='jpeg') or klippo_render_video",
+                "klippo_qa_inspect",
+            ],
         }
         payload: dict[str, Any] = {
             "topic": clean_topic,
-            "version": "2.0",
+            "version": "0.3.0",
             "render_modes": ["ffmpeg", "unified"],
             "beat_types": list(BEAT_TYPES),
             "spring_presets": sorted(SPRING_PRESETS.keys()),
@@ -1024,7 +1033,7 @@ def klippo_help(topic: str = "overview") -> dict[str, Any]:
         }
         return ok_response(
             payload,
-            f"Klippo V2 MCP guide (topic={clean_topic}): 39 tools, custom HTML/SVG scenes, 8 beat types, 6 spring presets, timeline branching.",
+            f"Klippo v0.3.0 MCP guide (topic={clean_topic}): 42 tools, YouTube/MP3 repurpose, custom HTML/SVG scenes, 8 beat types, 6 spring presets, timeline branching.",
             next=[
                 {"tool": "klippo_system_doctor", "reason": "Verify ffmpeg, RAM, and optional extras"},
                 {"tool": "klippo_style_list", "reason": "List all 10 original Klippo styles"},
@@ -1166,6 +1175,8 @@ def klippo_scene_render_html(
     seed: int = 42,
     transparent: bool = False,
     output_mode: str = "mp4",
+    capture_format: str = "png",
+    jpeg_quality: int = 92,
 ) -> dict[str, Any]:
     """Render bespoke single-file HTML/CSS/SVG animation directly with KlippoMotion and OFL fonts.
 
@@ -1192,6 +1203,8 @@ def klippo_scene_render_html(
             seed=seed,
             transparent=transparent,
             output_mode=output_mode,
+            capture_format=capture_format,
+            jpeg_quality=jpeg_quality,
         )
         return ok_response(
             res,
@@ -1200,6 +1213,104 @@ def klippo_scene_render_html(
             next=[
                 {"tool": "klippo_media_import", "reason": "Import the rendered MP4 clip into timeline.json"},
                 {"tool": "klippo_timeline_apply_ops", "reason": "Place the bespoke scene or PNG overlay on a track"},
+            ],
+        )
+    except Exception as exc:
+        return from_exception(exc)
+
+
+@mcp.tool()
+def klippo_audio_synth_typing(
+    project_dir: str,
+    timestamps_ms: list[int],
+    total_duration_ms: int,
+    output_name: str = "typing_sfx.wav",
+    enter_ms: int | None = None,
+    gain: float = 0.65,
+    seed: int = 7,
+) -> dict[str, Any]:
+    """Synthesize a CC0 mechanical keyboard typing WAV with exact frame-locked click timestamps."""
+    try:
+        from pathlib import Path
+
+        pdir = Path(project_dir).expanduser().resolve()
+        if not (pdir / "timeline.json").exists():
+            raise KlippoError("NOT_FOUND", f"Project not found: {pdir}/timeline.json")
+        out_path = ensure_within(pdir / "media", output_name)
+        res = synthesize_typing_wav(
+            timestamps_ms,
+            total_duration_ms,
+            out_path,
+            enter_ms=enter_ms,
+            gain=gain,
+            seed=seed,
+        )
+        return ok_response(
+            res,
+            f"Synthesized typing SFX ({res['key_count']} clicks, {res['duration_ms']}ms) -> {res['path']}.",
+            next=[{"tool": "klippo_media_import", "reason": "Import the typing WAV onto an audio track"}],
+        )
+    except Exception as exc:
+        return from_exception(exc)
+
+
+@mcp.tool()
+def klippo_youtube_fetch(
+    url: str,
+    out_dir: str,
+    mode: str = "audio",
+    timeout_sec: int = 120,
+) -> dict[str, Any]:
+    """Fetch metadata, audio-only, or video from a YouTube URL via yt-dlp.
+
+    If a cloud/VM IP is blocked by YouTube (HTTP 403 / bot check), returns a recoverable
+    UPSTREAM_BLOCKED error asking the user to upload the .mp3/.mp4 or paste the transcript.
+    """
+    try:
+        res = fetch_youtube_media(url, out_dir, mode=mode, timeout_sec=timeout_sec)
+        hints = (
+            [{"tool": "klippo_youtube_fetch", "reason": "Call with mode='audio' to download the audio stream"}]
+            if mode == "metadata"
+            else [{"tool": "klippo_media_analyze", "reason": "Transcribe & analyze pacing/WPM for repurposing"}]
+        )
+        return ok_response(
+            res,
+            f"YouTube {mode} fetch OK: {res.get('title') or res.get('path')}.",
+            next=hints,
+        )
+    except Exception as exc:
+        return from_exception(exc)
+
+
+@mcp.tool()
+def klippo_media_analyze(
+    project_dir: str,
+    source_path: str,
+    model_size: str = "auto",
+    language: str | None = None,
+    min_silence_ms: int = 450,
+    run_transcribe: bool = True,
+) -> dict[str, Any]:
+    """Import a local MP3/M4A/WAV/MP4 and return transcript, WPM, and silence stats for remixing."""
+    try:
+        res = analyze_media_for_repurpose(
+            project_dir,
+            source_path,
+            model_size=model_size,
+            language=language,
+            min_silence_ms=min_silence_ms,
+            run_transcribe=run_transcribe,
+        )
+        warnings = res.pop("warnings", [])
+        return ok_response(
+            res,
+            f"Analyzed {res['asset_id']} ({res['duration_ms']}ms, {res['word_count']} words, {res['wpm']} WPM, pace={res['pace_label']}).",
+            warnings=warnings,
+            revision=res.get("revision"),
+            next=[
+                {"tool": "klippo_style_list", "reason": "Pick one of the 10 Klippo styles for republishing"},
+                {"tool": "klippo_beats_plan", "reason": "Plan visual beats from the summarized or translated script"},
+                {"tool": "klippo_captions_generate", "reason": "Generate word-level captions from the transcript"},
             ],
         )
     except Exception as exc:

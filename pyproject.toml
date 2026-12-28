@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "klippo"
-version = "0.2.0"
+version = "0.3.0"
 description = "Local-first AI video editing MCP server powered by FFmpeg and a unified HTML/CSS/SVG scene graph."
 readme = "README.md"
 license = { text = "Apache-2.0" }
@@ -43,8 +43,12 @@ intel = [
     "scenedetect>=0.6.4",
     "opencv-python-headless>=4.9.0",
 ]
+ingest = [
+    "yt-dlp>=2024.0.0",
+    "edge-tts>=6.1.0",
+]
 all = [
-    "klippo[asr,motion,depth,intel,vad]",
+    "klippo[asr,motion,depth,intel,ingest,vad]",
 ]
 dev = [
     "pytest>=8.0.0",

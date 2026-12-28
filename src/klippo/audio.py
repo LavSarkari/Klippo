@@ -268,6 +268,94 @@ def synthesize_sfx_pack(assets_dir: str | Path) -> dict[str, Any]:
 synthesize_starter_sfx = synthesize_sfx_pack
 
 
+def _synth_key_click(duration_s: float = 0.042, seed: int = 101) -> list[float]:
+    """Synthesize a crisp, natural mechanical keyboard click transient (CC0)."""
+    rng = random.Random(seed)
+    n = max(1, int(_SAMPLE_RATE * duration_s))
+    pitch_jitter = rng.uniform(0.88, 1.16)
+    out: list[float] = []
+    lp = 0.0
+    bp = 0.0
+    for i in range(n):
+        t = i / _SAMPLE_RATE
+        # Initial tactile snap transient (2–4 kHz noise burst)
+        raw_n = rng.uniform(-1.0, 1.0)
+        lp = lp + 0.38 * (raw_n - lp)
+        bp = bp + 0.14 * (lp - bp)
+        snap = (lp - bp) * math.exp(-t * 210.0) * 1.45
+        # Crisp keycap body resonance (~650–950 Hz)
+        body = math.sin(2.0 * math.pi * 760.0 * pitch_jitter * t) * math.exp(-t * 145.0) * 0.42
+        # Subtle bottom-out thump (~190 Hz)
+        thump = math.sin(2.0 * math.pi * 195.0 * pitch_jitter * t) * math.exp(-t * 95.0) * 0.30
+        out.append(_soft_clip(snap + body + thump, 1.25))
+    return _normalize_and_fade(out, fade_ms=1.5)
+
+
+def _synth_enter_key(duration_s: float = 0.085, seed: int = 211) -> list[float]:
+    """Synthesize a deeper Enter/Return key thump (CC0)."""
+    rng = random.Random(seed)
+    n = max(1, int(_SAMPLE_RATE * duration_s))
+    out: list[float] = []
+    lp = 0.0
+    for i in range(n):
+        t = i / _SAMPLE_RATE
+        lp = lp + 0.22 * (rng.uniform(-1.0, 1.0) - lp)
+        snap = lp * math.exp(-t * 130.0) * 0.9
+        body = math.sin(2.0 * math.pi * 165.0 * t) * math.exp(-t * 52.0) * 0.85
+        click = math.sin(2.0 * math.pi * 520.0 * t) * math.exp(-t * 160.0) * 0.3
+        out.append(_soft_clip(snap + body + click, 1.35))
+    return _normalize_and_fade(out, fade_ms=2.0)
+
+
+def synthesize_typing_wav(
+    timestamps_ms: list[int],
+    total_duration_ms: int,
+    out_path: str | Path,
+    *,
+    enter_ms: int | None = None,
+    gain: float = 0.55,
+    seed: int = 7,
+) -> dict[str, Any]:
+    """Render a mono 48kHz WAV placing randomized key clicks at exact millisecond timestamps."""
+    rng = random.Random(seed)
+    total_n = max(1, int(round(_SAMPLE_RATE * max(1, total_duration_ms) / 1000.0)))
+    buf = [0.0] * total_n
+
+    # Pre-synthesize 6 subtle switch variations for organic realism
+    variants = [_synth_key_click(seed=seed * 31 + k * 17) for k in range(6)]
+    enter_samples = _synth_enter_key(seed=seed * 97 + 13)
+
+    for idx, ts in enumerate(timestamps_ms):
+        start_i = int(round(_SAMPLE_RATE * max(0, int(ts)) / 1000.0))
+        if start_i >= total_n:
+            continue
+        click = variants[(idx + rng.randrange(len(variants))) % len(variants)]
+        amp = gain * rng.uniform(0.72, 1.0)
+        end_i = min(total_n, start_i + len(click))
+        for j in range(end_i - start_i):
+            buf[start_i + j] += click[j] * amp
+
+    if enter_ms is not None:
+        start_i = int(round(_SAMPLE_RATE * max(0, int(enter_ms)) / 1000.0))
+        end_i = min(total_n, start_i + len(enter_samples))
+        for j in range(max(0, end_i - start_i)):
+            buf[start_i + j] += enter_samples[j] * min(1.0, gain * 1.25)
+
+    peak = max((abs(x) for x in buf), default=0.0)
+    if peak > 0.96:
+        scale = 0.92 / peak
+        buf = [x * scale for x in buf]
+
+    target = Path(out_path).expanduser().resolve()
+    dur_ms = _write_mono_wav(target, buf)
+    return {
+        "path": str(target),
+        "duration_ms": dur_ms,
+        "key_count": len(timestamps_ms),
+        "license": "CC0-1.0",
+    }
+
+
 def list_audio_catalog(
     assets_dir: str | Path,
     role: str | None = None,

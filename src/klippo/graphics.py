@@ -287,6 +287,8 @@ def render_custom_html(
     seed: int = 42,
     transparent: bool = False,
     output_mode: str = "mp4",
+    capture_format: str = "png",
+    jpeg_quality: int = 92,
 ) -> dict[str, Any]:
     """Render an agent-authored single-file HTML/CSS/SVG scene with KlippoMotion and OFL fonts injected.
 
@@ -298,6 +300,10 @@ def render_custom_html(
     ``output_mode``:
     - ``"mp4"`` (default): stream frames directly into FFmpeg image2pipe (H.264 yuv420p +faststart).
     - ``"png_sequence"``: write ``frame_00000.png`` files into ``out_path`` directory.
+
+    ``capture_format``:
+    - ``"png"`` (default): lossless PNG capture.
+    - ``"jpeg"``: fast high-quality JPEG capture (4-6x faster for opaque MP4 scenes).
     """
     import subprocess
     import tempfile
@@ -308,6 +314,11 @@ def render_custom_html(
         raise KlippoError(
             "VALIDATION_ERROR",
             f"Invalid output_mode '{output_mode}'. Use 'mp4' or 'png_sequence'.",
+        )
+    if capture_format not in ("png", "jpeg"):
+        raise KlippoError(
+            "VALIDATION_ERROR",
+            f"Invalid capture_format '{capture_format}'. Use 'png' or 'jpeg'.",
         )
     if width <= 0 or height <= 0:
         raise KlippoError("VALIDATION_ERROR", f"Invalid dimensions: {width}x{height}. Must be positive.")
@@ -372,13 +383,14 @@ def render_custom_html(
     try:
         if output_mode == "mp4":
             target.parent.mkdir(parents=True, exist_ok=True)
+            pipe_codec = "mjpeg" if capture_format == "jpeg" else "png"
             ff_cmd = [
                 str(ffmpeg_exe),
                 "-y",
                 "-f",
                 "image2pipe",
                 "-vcodec",
-                "png",
+                pipe_codec,
                 "-framerate",
                 str(int(fps)),
                 "-i",
@@ -390,7 +402,7 @@ def render_custom_html(
                 "-preset",
                 "fast",
                 "-crf",
-                "20",
+                "19",
                 "-movflags",
                 "+faststart",
                 str(target),
@@ -430,9 +442,12 @@ def render_custom_html(
                     t_sec = i / float(fps)
                     page.evaluate(f"window.renderFrame({i}, {t_sec:.6f}, {props_json}, {int(seed)})")
                     if output_mode == "mp4":
-                        png_bytes = page.screenshot(omit_background=False)
+                        if capture_format == "jpeg":
+                            img_bytes = page.screenshot(type="jpeg", quality=int(jpeg_quality), omit_background=False)
+                        else:
+                            img_bytes = page.screenshot(omit_background=False)
                         assert ff_proc is not None and ff_proc.stdin is not None
-                        ff_proc.stdin.write(png_bytes)
+                        ff_proc.stdin.write(img_bytes)
                     else:
                         frame_file = target / f"frame_{i:05d}.png"
                         page.screenshot(path=str(frame_file), omit_background=transparent)
