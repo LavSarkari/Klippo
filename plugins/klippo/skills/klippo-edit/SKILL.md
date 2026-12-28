@@ -23,6 +23,18 @@ Call `klippo_style_list()` to inspect:
 - Tier 2 HTML motion graphics readiness (`motion.ready` — requires Playwright + Chromium).
 - Subject depth segmentation readiness (`depth.ready` — honestly reports `false` unless local `.tflite`/`.task` model weights are present via `KLIPPO_SEGMENTER_MODEL` or `~/.klippo/models/selfie_segmenter.tflite`).
 
+### Optional Voiceover Setup (`edge-tts`)
+
+For natural, human-sounding voiceovers (English, Hindi, Spanish, French, etc.) without paid APIs:
+- **Included in `[ingest]` extra:** `uv sync --extra ingest` or `uvx --from "klippo[asr,motion,intel,depth,ingest] @ git+https://github.com/LavSarkari/Klippo.git" klippo-mcp`
+- **Quick one-off generation (works in VMs too):**
+  ```bash
+  uvx edge-tts --voice en-US-AndrewMultilingualNeural --rate="+2%" --text "Your script line" --write-media vo_01.mp3
+  ```
+- **List voices for any language/accent:** `uvx edge-tts --list-voices` (e.g., `en-US-AndrewMultilingualNeural`, `en-IN-PrabhatNeural`, `hi-IN-SwaraNeural`, `en-GB-RyanNeural`).
+- **Reliability tip:** Add a short retry loop (3–4 attempts) around `edge-tts` calls in batch scripts to handle occasional transient network exits, then probe each generated `.mp3` with `klippo_media_probe` before cutting visual scenes to match actual spoken durations.
+- **Note:** `edge-tts` requires outbound internet access to Microsoft Edge's TTS endpoint; if offline, ask the user to upload their own `.mp3`/`.wav` voiceover instead.
+
 ## 2. Quick One-Shot Recipe (Optional)
 
 For fast end-to-end editing from a single raw clip, call:
